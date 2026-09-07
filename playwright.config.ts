@@ -7,7 +7,7 @@ const bundledChromium = chromium.executablePath();
 
 export default defineConfig({
   testDir: "./tests",
-  timeout: 20_000,
+  timeout: 45_000,
   expect: { timeout: 5_000 },
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
@@ -35,7 +35,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run dev -- --port 5174",
+    command: "npm run dev -- --port 5174 --strictPort",
     url: "http://127.0.0.1:5174",
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,

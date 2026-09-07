@@ -23,27 +23,35 @@ Open the localhost address Vite prints. The game works on desktop and phone-size
 - **Rehearsal room:** choose groove, showmanship, or rest; run one £80 rehearsal each week.
 - **Finances:** pay weekly running costs and invest in three levels each of transport, kit, and promotion.
 - **Band journal:** follow gig outcomes, expenses, grants, injuries, and rehearsal-room drama.
-- **Live gig day:** watch animated drummers, dancing crowds, lights, and confetti. Choose your opening approach, call a mid-show cue, and decide how to finish. Optional procedural stereo samba percussion plays only when enabled.
+- **Live gig day:** watch animated drummers, dancing crowds, lights, and confetti. Choose your opening approach, call a mid-show cue, and decide how to finish. Build a two- or three-tune setlist from your unlocked record box. Optional audio plays only when enabled, with applause and optional cheering after the show.
 
-Shows support pause, 1×/2×/4× speed, and skipping to the result. Closing an unfinished show stores the performance position in the current browser tab; reopening the gig resumes from that point as long as the band state has not changed. The stage is a stylized representation of the band, not a one-avatar-per-attendee visualization.
+Shows contain 20–60 seconds of music (two or three 10–20 second excerpts), with pauses for conducting choices. Shows support pause and skipping to the result. Playback stays at normal speed for recorded music. Closing an unfinished show stores the performance position in the current browser tab; reopening the gig resumes from that point as long as the band state has not changed. The stage is a stylized representation of the band, not a one-avatar-per-attendee visualization.
 
 ## The season
 
-Start with **30 musicians, £2,400, reputation 42, and band spirit 76**. Your first booking is the Kelvingrove Summer Social.
+Start with **30 musicians, £2,400, reputation 42, and band spirit 76**. Your first booking is the Kelvingrove Community Social.
 
 1. Each turn is one week. During planning, choose a rehearsal focus, develop your band, manage money, and book gigs at your own pace.
 2. Select **Finish weekly turn** when your plans are set. This locks management decisions for the week.
 3. Play each booked gig as an intermediate event between weekly turns. Closing a gig does not advance the week or reopen management.
 4. After every due gig is complete, select **Start next week** to pay upkeep once, recover energy, progress training, and open the next planning turn. A week without gigs moves directly to the next turn.
-5. Complete **20 successful gigs** to win. Running out of money, losing all reputation, or falling below 12 available players ends the season.
+5. Play through **52 weekly turns**. The Glasgow Christmas busk is a fixed community booking in week 52 and closes the year. Twenty successful gigs no longer ends the season. Running out of money, losing all reputation, or falling below 12 available players can still end a season early.
 
 Attendance is uncertain. Reliability, energy, morale, travel, scheduling, and transport upgrades affect who arrives. Every required instrument slot needs a different musician. Cross-trained musicians can cover either role; the engine finds a full assignment when one exists.
 
 Musicianship, fatigue, coverage, kit quality, and conducting decisions affect performance. Bold arrangements and encores can improve the show but consume more energy; tired bands can struggle. Crowd-focused choices reward community growth. Forecast confidence estimates lineup completeness, not a guaranteed gig score.
 
+## Repertoire and audio
+
+The rehearsal room contains ten placeholder arrangements, labelled with samba-school names including Mocidade, Mangueira, and Portela. Three start unlocked; the rest open at weeks 6, 12, 18, 24, 30, 38, and 46. These are fictional game arrangements: their titles and difficulty values do not rate the real schools.
+
+Choose two or three distinct unlocked tunes before each gig. Selection order is playback order. The preview compares difficulty with the active band’s skill; the final result uses the players who actually attend. Overreaching lowers both the score and morale, even though a tune is unlocked. Results record the setlist, playing ability, difficulty, morale change, and crowd reaction.
+
+No real recordings are bundled yet. Audio slots are in `src/game/repertoire.ts`; set `audioSrc` when adding your excerpts. Until then, the game uses a clearly labelled synthetic groove. Clapping has a short synthetic fallback; cheering clips are optional. See [`public/audio/README.md`](public/audio/README.md) for filenames and configuration. Muting, pausing, changing tunes, and closing the dialog stop the relevant audio.
+
 ## Saves
 
-The game auto-saves under `sambaSocial_v2` in browser local storage. Open the manager avatar to download or restore a JSON backup. Storage failure shows a backup warning. Save imports validate nested data before accepting it. The weekly phase is saved too; older v2 saves open in planning.
+The game auto-saves under `sambaSocial_v2` in browser local storage. Open the manager avatar to download or restore a JSON backup. Storage failure shows a backup warning. Save imports validate nested data before accepting it. The weekly phase is saved too. Compatible active v2 saves within the year migrate to the 52-week rules and gain the fixed busk booking; already finished saves remain finished. New saves validate season and repertoire data.
 
 The original `sambaBandManager_v1` save is left untouched. Version 1 saves are not imported into the new ruleset; use the preserved original to continue an old season. Local saves belong to a browser and origin, so export before changing devices, ports, or deployments.
 
@@ -69,11 +77,14 @@ src/
     Finances.tsx           Budget and investments
     LiveGig.tsx            Performance lifecycle and conducting decisions
     GigStage.tsx           Responsive animated SVG world
+    Repertoire.tsx         Unlock library and gig setlist picker
+    useGigAudio.ts         Clip playback and audience feedback
     useSambaAudio.ts       Procedural Web Audio samba groove
     Dialog.tsx             Keyboard-accessible modal
     ui.tsx                 Shared avatars, meters, tags
   game/
     engine.ts              Pure deterministic simulation; no browser APIs
+    repertoire.ts          Tune slots, unlocks, duration and difficulty
     engine.test.ts         Economy, matching, progression, persistence invariants
 ```
 

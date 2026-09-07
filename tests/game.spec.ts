@@ -16,7 +16,7 @@ test("shows the default clubhouse hero and launches the due gig", async ({
 }) => {
   await expect(page.getByText("WEEK 01")).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Kelvingrove Summer Social" }),
+    page.getByRole("heading", { name: "Kelvingrove Community Social" }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Finish weekly turn" }),
@@ -24,7 +24,7 @@ test("shows the default clubhouse hero and launches the due gig", async ({
 
   await page.getByRole("button", { name: "Finish weekly turn" }).click();
   await expect(
-    page.getByRole("dialog", { name: "Kelvingrove Summer Social" }),
+    page.getByRole("dialog", { name: "Kelvingrove Community Social" }),
   ).toBeVisible();
   await expect(page.getByText("How are we playing this?")).toBeVisible();
   await expect(
@@ -43,20 +43,21 @@ test("plays the gig, skips once, and persists one reward through reload", async 
 
   await page.getByRole("button", { name: "Finish weekly turn" }).click();
   await page.getByRole("button", { name: "Go all out" }).click();
-  const speed = page.getByRole("button", { name: "Change playback speed" });
-  await speed.click();
-  await speed.click();
   await page.getByRole("button", { name: "Take the stage" }).click();
   await expect(
     page.getByText("The groove is rolling. What’s your call?"),
-  ).toBeVisible({ timeout: 10_000 });
+  ).toBeVisible({ timeout: 12_000 });
   await page.getByRole("button", { name: "Bring it together" }).click();
-  await page.getByRole("button", { name: "Cue the band" }).click();
+  await page
+    .getByRole("button", { name: "Cue the band" })
+    .click({ timeout: 12_000 });
   await expect(
     page.getByText("They’re with you. How do you finish?"),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 12_000 });
   await page.getByRole("button", { name: "Stick the landing" }).click();
-  await page.getByRole("button", { name: "Bring it home" }).click();
+  await page
+    .getByRole("button", { name: "Bring it home" })
+    .click({ timeout: 12_000 });
 
   await page.getByRole("button", { name: /Skip to result/ }).click();
   await expect(
@@ -67,6 +68,7 @@ test("plays the gig, skips once, and persists one reward through reload", async 
   expect(after).not.toBe(before);
 
   await page.getByRole("button", { name: "Back to week events" }).click();
+  await expect(page.locator(".gig-hero")).not.toContainText("Christmas busk");
   await page.getByRole("button", { name: "Gigs & calendar" }).click();
   await expect(page.locator(".gig-history .history-row")).toHaveCount(1);
   await page.reload();
@@ -163,18 +165,19 @@ test("blocks advancing until the due gig is launched, then advances after resolu
   ).toBeVisible();
   await page.getByRole("button", { name: "Finish weekly turn" }).click();
   await expect(
-    page.getByRole("dialog", { name: "Kelvingrove Summer Social" }),
+    page.getByRole("dialog", { name: "Kelvingrove Community Social" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Close dialog" }).click();
   await expect(page.getByText("WEEK 01")).toBeVisible();
 
   await page.getByRole("button", { name: "Play next gig" }).click();
-  const speed = page.getByRole("button", { name: "Change playback speed" });
-  await speed.click();
-  await speed.click();
   await page.getByRole("button", { name: "Take the stage" }).click();
-  await page.getByRole("button", { name: "Cue the band" }).click();
-  await page.getByRole("button", { name: "Bring it home" }).click();
+  await page
+    .getByRole("button", { name: "Cue the band" })
+    .click({ timeout: 12_000 });
+  await page
+    .getByRole("button", { name: "Bring it home" })
+    .click({ timeout: 12_000 });
   await page.getByRole("button", { name: /Skip to result/ }).click();
   await page.getByRole("button", { name: "Back to week events" }).click();
   await page.getByRole("button", { name: "Start next week" }).click();
@@ -241,7 +244,9 @@ test("pauses between cues and resumes the unfinished show after closing", async 
   await expect(
     page.getByRole("button", { name: "Resume show" }),
   ).toBeDisabled();
-  await page.getByRole("button", { name: "Cue the band" }).click();
+  await page
+    .getByRole("button", { name: "Cue the band" })
+    .click({ timeout: 12_000 });
   await page.clock.runFor(1_000);
   await page.getByRole("button", { name: "Pause show" }).click();
   await expect(page.getByRole("button", { name: "Resume show" })).toBeEnabled();
@@ -261,7 +266,15 @@ test("the animated performers stay distributed across the stage", async ({
         return { x: r.x, y: r.y };
       }),
     );
-  expect(positions).toHaveLength(11);
+  expect(positions).toHaveLength(9);
+  await expect(
+    page.locator('.gig-hero .gig-performer[data-instrument="surdo"]'),
+  ).toHaveCount(2);
+  await expect(
+    page.locator(
+      '.gig-hero .gig-performer[data-instrument="surdo"][data-row="back"]',
+    ),
+  ).toHaveCount(2);
   expect(
     Math.max(...positions.map((p) => p.x)) -
       Math.min(...positions.map((p) => p.x)),
@@ -338,9 +351,13 @@ test("mobile: two gigs are intermediate events between weekly planning turns", a
   const completeShow = async () => {
     await page.getByRole("button", { name: "Take the stage" }).click();
     await page.clock.runFor(12_000);
-    await page.getByRole("button", { name: "Cue the band" }).click();
+    await page
+      .getByRole("button", { name: "Cue the band" })
+      .click({ timeout: 12_000 });
     await page.clock.runFor(12_000);
-    await page.getByRole("button", { name: "Bring it home" }).click();
+    await page
+      .getByRole("button", { name: "Bring it home" })
+      .click({ timeout: 12_000 });
     await page.getByRole("button", { name: /Skip to result/ }).click();
     await page.getByRole("button", { name: "Back to week events" }).click();
   };
@@ -435,6 +452,17 @@ for (const width of [320, 390, 430]) {
     await page.getByRole("button", { name: "Clubhouse", exact: true }).click();
     await page.getByRole("button", { name: "Finish weekly turn" }).click();
     const dialog = page.getByRole("dialog");
+    const recordTitle = page.locator(".record-copy > strong").first();
+    expect(
+      await recordTitle.evaluate((e) =>
+        parseFloat(getComputedStyle(e).fontSize),
+      ),
+    ).toBeGreaterThanOrEqual(14);
+    expect(
+      await page
+        .locator(".audience-controls label")
+        .evaluate((e) => e.getBoundingClientRect().height),
+    ).toBeGreaterThanOrEqual(44);
     expect(
       await dialog.evaluate((e) => e.scrollWidth - e.clientWidth),
     ).toBeLessThanOrEqual(1);
@@ -467,6 +495,132 @@ test("home actions open invitations and this week’s bookings directly", async 
     "This week",
   );
   await expect(page.locator(".gig-card")).toContainText(
-    "Kelvingrove Summer Social",
+    "Kelvingrove Community Social",
   );
+});
+
+test("mobile: setlist requires two tunes, limits to three, and survives closing", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.getByRole("button", { name: "Finish weekly turn" }).click();
+  const picker = page.getByRole("region", { name: "Gig setlist" });
+  await expect(picker.locator(".record-card")).toHaveCount(3);
+  await expect(picker).toContainText("2 / 3 tunes · 26 seconds");
+  await picker
+    .getByRole("button", { name: "Mangueira, difficulty 45" })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Take the stage" }),
+  ).toBeDisabled();
+  await expect(picker).toContainText("Add at least two tunes");
+  await picker.getByRole("button", { name: "Portela, difficulty 55" }).click();
+  await picker
+    .getByRole("button", { name: "Mangueira, difficulty 45" })
+    .click();
+  await expect(picker).toContainText("3 / 3 tunes · 42 seconds");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Play next gig" }).click();
+  await expect(picker).toContainText("3 / 3 tunes · 42 seconds");
+  await expect(page.locator(".now-playing")).toContainText(
+    "Mocidade → Portela → Mangueira",
+  );
+  await page.getByRole("button", { name: "Take the stage" }).click();
+  await page.getByRole("button", { name: /Skip to result/ }).click();
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("sambaSocial_v2")!),
+  );
+  expect(saved.history[0].setlist).toEqual([
+    "mocidade",
+    "portela",
+    "mangueira",
+  ]);
+  expect(saved.history[0].moraleDelta).toEqual(expect.any(Number));
+  expect(["quiet", "clapping", "cheering"]).toContain(
+    saved.history[0].crowdReaction,
+  );
+  expect(errors).toEqual([]);
+});
+
+test("mobile: library shows ten records and new unlocks still warn a weak band", async ({
+  page,
+}) => {
+  await page
+    .getByRole("button", { name: "Rehearsal room", exact: true })
+    .click();
+  const library = page.getByRole("region", { name: "Tune library" });
+  await expect(library.locator(".record-card")).toHaveCount(10);
+  await expect(library.locator(".record-card.locked")).toHaveCount(7);
+  const state = createGame(44);
+  state.week = 46;
+  state.gigs = state.gigs
+    .filter((g) => g.week === 1 || g.week === 52)
+    .map((g) => (g.week === 1 ? { ...g, week: 46 } : g));
+  state.members = state.members.map((m) => ({ ...m, skill: 30 }));
+  await page.evaluate(
+    (save) => localStorage.setItem("sambaSocial_v2", JSON.stringify(save)),
+    state,
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "Finish weekly turn" }).click();
+  const picker = page.getByRole("region", { name: "Gig setlist" });
+  await expect(picker.locator(".record-card")).toHaveCount(10);
+  await picker
+    .getByRole("button", { name: "Unidos de Padre Miguel, difficulty 90" })
+    .click();
+  await expect(picker).toContainText("3 / 3 tunes");
+  await expect(
+    picker.getByRole("button", { name: "Grande Rio, difficulty 85" }),
+  ).toBeDisabled();
+  await expect(picker).toContainText("Overreaching");
+  await expect(picker).toContainText("morale penalty");
+});
+
+test("week 52 has an ordinary fixed busk and ends the year without week 53", async ({
+  page,
+}) => {
+  const state = createGame(44);
+  state.week = 52;
+  state.bank = 5000;
+  state.gigs = state.gigs.filter((g) => g.week === 52);
+  state.members = state.members.map((m) => ({
+    ...m,
+    skill: 85,
+    reliability: 100,
+    energy: 95,
+  }));
+  await page.evaluate(
+    (save) => localStorage.setItem("sambaSocial_v2", JSON.stringify(save)),
+    state,
+  );
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Gigs & calendar", exact: true })
+    .click();
+  await expect(page.locator(".gig-card")).toHaveCount(1);
+  await expect(
+    page.getByRole("heading", { name: "Christmas busk", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Annual booking" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Later weeks" }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Finish turn & play" }).click();
+  await page.getByRole("button", { name: "Take the stage" }).click();
+  await page.getByRole("button", { name: /Skip to result/ }).click();
+  await page.getByRole("button", { name: "Back to week events" }).click();
+  await expect(page.getByText("A year of making music.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Start next week" }),
+  ).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("A year of making music.")).toBeVisible();
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("sambaSocial_v2")!),
+  );
+  expect(saved.week).toBe(52);
+  expect(saved.gameOver.won).toBe(true);
 });

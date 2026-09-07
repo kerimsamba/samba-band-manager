@@ -1,3 +1,13 @@
+import {
+  assessSetlist,
+  getBandAbility,
+  getDefaultSetlist,
+  validateSetlist,
+} from "./repertoire";
+
+export const SEASON_WEEKS = 52;
+export const CHRISTMAS_BUSK_ID = "g52-christmas-busk";
+
 export const INSTRUMENTS = [
   "Primeira",
   "Segunda",
@@ -65,9 +75,18 @@ export interface GigResult {
   capacity: number;
   highlights: string[];
   success: boolean;
+  /** Optional for results saved before the year-long repertoire update. */
+  setlist?: string[];
+  repertoireDifficulty?: number;
+  bandAbility?: number;
+  moraleDelta?: number;
+  repertoirePenalty?: number;
+  crowdReaction?: "quiet" | "clapping" | "cheering";
 }
 export interface GameState {
   version: 2;
+  /** Distinguishes the bounded season format from older, open-ended v2 saves. */
+  seasonWeeks?: 52;
   seed: number;
   week: number;
   /** Missing in older v2 saves means the week is still open for planning. */
@@ -277,11 +296,29 @@ export function finishPlanning(state: GameState): GameState {
   return { ...state, phase: "gigs" };
 }
 
+function christmasBusk(): Gig {
+  return {
+    id: CHRISTMAS_BUSK_ID,
+    name: "Christmas busk",
+    location: "Glasgow city centre",
+    type: "Community",
+    week: SEASON_WEEKS,
+    day: "Saturday",
+    fee: 450,
+    capacity: 450,
+    difficulty: 35,
+    requirements: { Primeira: 1, Segunda: 1, Caixa: 2, Repinique: 1 },
+    booked: true,
+  };
+}
+
 function newGig(
   state: GameState,
   week: number,
   index: number,
 ): [Gig, GameState] {
+  if (!Number.isInteger(week) || week < 1 || week >= SEASON_WEEKS)
+    throw new Error("Regular gig offers must fall before the Christmas busk.");
   let s = state;
   let type: GigType;
   [type, s] = choose(s, types);
@@ -325,7 +362,7 @@ function newGig(
   return [
     {
       id: `g${week}-${index}`,
-      name: `${({ Festival: "Rhythm & Roots Festival", Parade: "The Big Street Parade", Community: "Neighbourhood Summer Social", Corporate: "After-Hours Sessions" } as Record<GigType, string>)[type]}`,
+      name: `${({ Festival: "Rhythm & Roots Festival", Parade: "The Big Street Parade", Community: `Neighbourhood ${week <= 13 ? "Winter" : week <= 26 ? "Spring" : week <= 39 ? "Summer" : "Autumn"} Social`, Corporate: "After-Hours Sessions" } as Record<GigType, string>)[type]}`,
       location,
       type,
       week,
@@ -343,6 +380,7 @@ function newGig(
 export function createGame(seed = Date.now() >>> 0): GameState {
   let state: GameState = {
     version: 2,
+    seasonWeeks: SEASON_WEEKS,
     seed: seed >>> 0 || 1,
     week: 1,
     phase: "planning",
@@ -367,7 +405,7 @@ export function createGame(seed = Date.now() >>> 0): GameState {
   }
   const first: Gig = {
     id: "g1-kelvingrove",
-    name: "Kelvingrove Summer Social",
+    name: "Kelvingrove Community Social",
     location: "Kelvingrove Park, Glasgow",
     type: "Community",
     week: 1,
@@ -389,6 +427,7 @@ export function createGame(seed = Date.now() >>> 0): GameState {
     const [g, s] = newGig(state, i + 2, i);
     state = { ...state, seed: s.seed, gigs: [...state.gigs, g] };
   }
+  state = { ...state, gigs: [...state.gigs, christmasBusk()] };
   state = addEvent(
     state,
     "Thirty people. One big sound.",
@@ -415,6 +454,17 @@ function due(state: GameState, gigId: string): Gig {
   if (!gig.booked) throw new Error("Book this gig before resolving it.");
   if (gig.week > state.week)
     throw new Error("This gig is scheduled for a future week.");
+  if (gig.week > SEASON_WEEKS || state.week > SEASON_WEEKS)
+    throw new Error("The season ends in week 52.");
+  if (
+    gigId === CHRISTMAS_BUSK_ID &&
+    (state.week !== SEASON_WEEKS ||
+      state.gigs.some(
+        (other) =>
+          other.id !== gigId && other.booked && other.week <= state.week,
+      ))
+  )
+    throw new Error("The Christmas busk must be the final gig in week 52.");
   return gig;
 }
 
@@ -424,6 +474,8 @@ export function bookGig(state: GameState, id: string): GameState {
   const gig = state.gigs.find((g) => g.id === id);
   if (!gig) throw new Error("Gig not found.");
   if (gig.booked) throw new Error("Gig is already booked.");
+  if (gig.week >= SEASON_WEEKS)
+    throw new Error("Week 52 is reserved for the Christmas busk.");
   if (gig.week < state.week) throw new Error("This offer has expired.");
   if (
     state.gigs.some((g) => g.booked && g.week === gig.week && g.day === gig.day)
@@ -440,6 +492,8 @@ export function unbookGig(state: GameState, id: string): GameState {
   const gig = state.gigs.find((g) => g.id === id);
   if (!gig) throw new Error("Gig not found.");
   if (!gig.booked) throw new Error("Gig is not booked.");
+  if (gig.id === CHRISTMAS_BUSK_ID)
+    throw new Error("The Christmas busk is a fixed end-of-year booking.");
   if (gig.week <= state.week) throw new Error("A due gig cannot be unbooked.");
   return {
     ...state,
@@ -639,11 +693,6 @@ export function trainMember(
 }
 
 function checkGameOver(state: GameState): GameState {
-  if (state.successfulGigs >= 20)
-    return {
-      ...state,
-      gameOver: { won: true, reason: "Twenty successful gigs completed." },
-    };
   const active = state.members.filter((m) => m.status === "active").length;
   if (state.bank < 0)
     return {
@@ -662,6 +711,18 @@ function checkGameOver(state: GameState): GameState {
     return {
       ...state,
       gameOver: { won: false, reason: "The band lost all of its reputation." },
+    };
+  if (
+    state.week === SEASON_WEEKS &&
+    state.history.at(-1)?.gigId === CHRISTMAS_BUSK_ID
+  )
+    return {
+      ...state,
+      gameOver: {
+        won: true,
+        reason:
+          "A full year together, finished with the Glasgow Christmas busk.",
+      },
     };
   return state;
 }
@@ -721,6 +782,7 @@ export function resolveGig(
     approach: "steady" | "bold" | "party";
     cue: "tighten" | "solo" | "crowd";
     finale: "classic" | "encore";
+    setlist?: string[];
   },
 ): { state: GameState; result: GigResult } {
   if (!playable(state)) throw new Error("The game is over.");
@@ -733,6 +795,11 @@ export function resolveGig(
   if (isPlanning(state))
     throw new Error("Finish the weekly planning turn before playing gigs.");
   const gig = due(state, gigId);
+  const setlist =
+    choices.setlist === undefined
+      ? getDefaultSetlist(state.week)
+      : choices.setlist;
+  validateSetlist(setlist, state.week);
   const required = Object.values(gig.requirements).reduce(
     (sum, n) => sum + (n || 0),
     0,
@@ -753,6 +820,8 @@ export function resolveGig(
       : 0;
   const energy = average("energy");
   const skill = average("skill");
+  const bandAbility = getBandAbility(attendees);
+  const repertoire = assessSetlist(setlist, bandAbility);
   const spirit = (average("morale") + s.morale) / 2;
   const approach =
     choices.approach === "bold"
@@ -774,15 +843,17 @@ export function resolveGig(
   const coverage = required ? assignment.covered / required : 0;
   const score = attendance
     ? clamp(
-        assignment.quality * 0.5 +
-          coverage * 34 +
-          energy * 0.08 +
-          spirit * 0.07 +
-          approach +
-          cue +
-          finale +
-          s.upgrades.kit * 3 -
-          gig.difficulty * 0.2,
+        clamp(
+          assignment.quality * 0.5 +
+            coverage * 34 +
+            energy * 0.08 +
+            spirit * 0.07 +
+            approach +
+            cue +
+            finale +
+            s.upgrades.kit * 3 -
+            gig.difficulty * 0.2,
+        ) - repertoire.scorePenalty,
       )
     : 0;
   const success =
@@ -828,6 +899,8 @@ export function resolveGig(
         : 19) +
     (choices.cue === "solo" ? 4 : 0) +
     (choices.finale === "encore" ? 11 : 0);
+  const moraleDelta =
+    clamp(s.morale + (success ? 4 : -4) - repertoire.moralePenalty) - s.morale;
   const highlights = [
     `${attendance} of ${state.members.filter((m) => m.status === "active").length} available players showed up. ${assignment.covered}/${required} instrument roles covered.`,
     choices.approach === "bold"
@@ -856,6 +929,11 @@ export function resolveGig(
       highlights.length - 1,
       "Too few players made it. The organiser cancelled the performance; no gig fee was paid.",
     );
+  highlights.push(
+    repertoire.skillGap > 0
+      ? `One or more tunes stretched the attending band’s ${bandAbility} ability. The setlist averaged ${repertoire.difficulty} difficulty, with penalties of ${repertoire.scorePenalty} score points and ${repertoire.moralePenalty} morale points.`
+      : `The setlist difficulty of ${repertoire.difficulty} suited the attending band’s ${bandAbility} ability.`,
+  );
   const result: GigResult = {
     id: `r${s.week}-${s.history.length + 1}`,
     gigId,
@@ -872,13 +950,19 @@ export function resolveGig(
     capacity: gig.capacity,
     highlights,
     success,
+    setlist: [...setlist],
+    repertoireDifficulty: repertoire.difficulty,
+    bandAbility,
+    moraleDelta,
+    repertoirePenalty: repertoire.scorePenalty,
+    crowdReaction: success ? (score >= 86 ? "cheering" : "clapping") : "quiet",
   };
   const played = new Set(result.attendeeIds);
   s = {
     ...s,
     bank: s.bank + pay - cost,
     reputation: clamp(s.reputation + repDelta),
-    morale: clamp(s.morale + (success ? 4 : -4)),
+    morale: clamp(s.morale + moraleDelta),
     fans: Math.max(0, s.fans + fansDelta),
     successfulGigs: s.successfulGigs + (success ? 1 : 0),
     totalGigs: s.totalGigs + 1,
@@ -889,7 +973,9 @@ export function resolveGig(
         ? {
             ...m,
             energy: clamp(m.energy - exertion),
-            morale: clamp(m.morale + (success ? 3 : -4)),
+            morale: clamp(
+              m.morale + (success ? 3 : -4) - repertoire.moralePenalty,
+            ),
           }
         : m,
     ),
@@ -909,6 +995,10 @@ export function advanceWeek(state: GameState): GameState {
     throw new Error("Finish the weekly planning turn before advancing.");
   if (state.gigs.some((g) => g.booked && g.week <= state.week))
     throw new Error("Resolve all booked gigs due this week before advancing.");
+  if (state.week >= SEASON_WEEKS)
+    throw new Error(
+      "The season ends with the Christmas busk in week 52; there is no week 53.",
+    );
   let s: GameState = { ...state, week: state.week + 1, phase: "planning" };
   s = {
     ...s,
@@ -945,7 +1035,7 @@ export function advanceWeek(state: GameState): GameState {
     "info",
   );
   s = { ...s, gigs: s.gigs.filter((g) => g.week >= s.week) };
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 3 && s.week + 3 < SEASON_WEEKS; i++) {
     const [g, ns] = newGig(s, s.week + 3, i);
     s = { ...s, seed: ns.seed, gigs: [...s.gigs, g] };
   }
@@ -1242,6 +1332,80 @@ export function loadGame(raw: string | null): GameState | null {
     if (x.rehearsedWeek !== null && x.rehearsedWeek !== x.week) return null;
     if (x.phase !== undefined && x.phase !== "planning" && x.phase !== "gigs")
       return null;
+    const legacy = x.seasonWeeks === undefined;
+    if (!legacy && x.seasonWeeks !== SEASON_WEEKS) return null;
+    if ((!legacy || x.gameOver === null) && x.week > SEASON_WEEKS) return null;
+    for (const result of x.history as GigResult[]) {
+      if (result.setlist !== undefined)
+        validateSetlist(result.setlist, result.week);
+      if (
+        (result.repertoireDifficulty !== undefined &&
+          !bounded(result.repertoireDifficulty)) ||
+        (result.bandAbility !== undefined && !bounded(result.bandAbility)) ||
+        (result.moraleDelta !== undefined &&
+          !bounded(result.moraleDelta, -100, 100)) ||
+        (result.repertoirePenalty !== undefined &&
+          !bounded(result.repertoirePenalty)) ||
+        (result.crowdReaction !== undefined &&
+          !["quiet", "clapping", "cheering"].includes(result.crowdReaction))
+      )
+        return null;
+    }
+    // Finished legacy games retain their original conclusion. Active v2 games
+    // gain the fixed booking once; obsolete late-year offers are retired.
+    if (legacy && x.gameOver !== null) return clone(x) as GameState;
+    if (legacy) {
+      x.gigs = x.gigs.filter(
+        (gig: Gig) => gig.week < SEASON_WEEKS && gig.id !== CHRISTMAS_BUSK_ID,
+      );
+      if (
+        !x.history.some(
+          (result: GigResult) => result.gigId === CHRISTMAS_BUSK_ID,
+        )
+      )
+        x.gigs.push(christmasBusk());
+      x.seasonWeeks = SEASON_WEEKS;
+    }
+    if (
+      x.gigs.some(
+        (gig: Gig) =>
+          gig.week > SEASON_WEEKS ||
+          (gig.week === SEASON_WEEKS && gig.id !== CHRISTMAS_BUSK_ID),
+      )
+    )
+      return null;
+    const busk = (x.gigs as Gig[]).find((gig) => gig.id === CHRISTMAS_BUSK_ID);
+    const buskResult = (x.history as GigResult[]).find(
+      (result) => result.gigId === CHRISTMAS_BUSK_ID,
+    );
+    if (busk) {
+      const fixed = christmasBusk();
+      if (
+        Object.entries(fixed).some(([key, value]) =>
+          key === "requirements"
+            ? Object.keys(busk.requirements).length !==
+                Object.keys(fixed.requirements).length ||
+              Object.entries(fixed.requirements).some(
+                ([instrument, count]) =>
+                  busk.requirements[instrument as Instrument] !== count,
+              )
+            : busk[key as keyof Gig] !== value,
+        )
+      )
+        return null;
+    }
+    if (
+      buskResult &&
+      (buskResult.week !== SEASON_WEEKS ||
+        buskResult.name !== christmasBusk().name ||
+        buskResult.capacity !== christmasBusk().capacity ||
+        x.history.at(-1) !== buskResult ||
+        x.week !== SEASON_WEEKS ||
+        x.gameOver === null)
+    )
+      return null;
+    if (!busk && !buskResult) return null;
+    if (x.gameOver?.won && !buskResult) return null;
     return clone(x) as GameState;
   } catch {
     return null;

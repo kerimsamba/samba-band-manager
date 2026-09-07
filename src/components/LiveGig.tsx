@@ -4,6 +4,8 @@ import {
   Check,
   ChevronRight,
   Drum,
+  Disc3,
+  Hand,
   Heart,
   MapPin,
   Pause,
@@ -24,11 +26,22 @@ import { cx, money, SAVE_KEY } from "../game/format";
 import Dialog from "./Dialog";
 import GigStage from "./GigStage";
 import { Meter, Tag } from "./ui";
-import { useSambaAudio } from "./useSambaAudio";
+import { useGigAudio } from "./useGigAudio";
+import Repertoire from "./Repertoire";
+import {
+  assessSetlist,
+  getBandAbility,
+  getDefaultSetlist,
+  getSetlistDuration,
+  MIN_SETLIST,
+  TUNES,
+  validateSetlist,
+} from "../game/repertoire";
 type Choices = {
   approach: "steady" | "bold" | "party";
   cue: "tighten" | "solo" | "crowd";
   finale: "classic" | "encore";
+  setlist: string[];
 };
 export default function LiveGig({
   gig,
@@ -49,6 +62,9 @@ export default function LiveGig({
   const [draft] = useState(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(draftKey) || "null");
+      if (saved?.choices && !saved.choices.setlist)
+        saved.choices.setlist = getDefaultSetlist(game.week);
+      if (saved?.choices) validateSetlist(saved.choices.setlist, game.week);
       if (
         saved?.gigId === gig.id &&
         saved.seed === game.seed &&
@@ -81,14 +97,24 @@ export default function LiveGig({
   );
   const [running, setRunning] = useState(false);
   const [started, setStarted] = useState(draft?.started || false);
-  const [speed, setSpeed] = useState(1);
+  const [cheeringEnabled, setCheeringEnabled] = useState(true);
   const [checkpoint, setCheckpoint] = useState(draft?.checkpoint || 0);
   const [choices, setChoices] = useState<Choices>(
-    draft?.choices || { approach: "steady", cue: "tighten", finale: "classic" },
+    draft?.choices || {
+      approach: "steady",
+      cue: "tighten",
+      finale: "classic",
+      setlist: getDefaultSetlist(game.week),
+    },
   );
   const [result, setResult] = useState<GigResult | null>(null);
   const [error, setError] = useState("");
   const resolved = useRef(false);
+  const stageRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (running || result)
+      stageRef.current?.scrollIntoView({ behavior: "instant", block: "start" });
+  }, [running, result]);
   useEffect(() => {
     try {
       if (result) sessionStorage.removeItem(draftKey);
@@ -117,19 +143,46 @@ export default function LiveGig({
       : decisionPending && checkpoint === 2
         ? "finale"
         : null;
-  const energy = Math.min(
-    100,
-    Math.round(
-      game.morale * 0.55 +
-        progress * 0.35 +
-        (choices.approach === "party" ? 20 : 10),
+  const duration = getSetlistDuration(choices.setlist);
+  const elapsed = (progress / 100) * duration;
+  let tuneStart = 0;
+  let currentTune = TUNES.find((t) => t.id === choices.setlist[0]) ?? null;
+  for (const id of choices.setlist) {
+    const tune = TUNES.find((t) => t.id === id);
+    if (!tune) continue;
+    currentTune = tune;
+    if (elapsed < tuneStart + tune.durationSeconds) break;
+    if (id !== choices.setlist[choices.setlist.length - 1])
+      tuneStart += tune.durationSeconds;
+  }
+  const assessment =
+    choices.setlist.length >= MIN_SETLIST
+      ? assessSetlist(choices.setlist, getBandAbility(game.members))
+      : null;
+  const energy = Math.max(
+    0,
+    Math.min(
+      100,
+      Math.round(
+        game.morale * 0.55 +
+          progress * 0.35 +
+          (choices.approach === "party" ? 20 : 10) -
+          (assessment?.scorePenalty ?? 0),
+      ),
     ),
   );
-  const { supported } = useSambaAudio({
+  const {
+    supported,
+    status: audioStatus,
+    unlockAudio,
+  } = useGigAudio({
     enabled: sound,
     playing: running,
     energy,
-    tempo: choices.approach === "bold" ? 118 : 108,
+    tune: currentTune,
+    offsetSeconds: Math.max(0, elapsed - tuneStart),
+    reaction: result?.crowdReaction ?? null,
+    cheeringEnabled,
   });
   const finish = () => {
     if (resolved.current) return;
@@ -144,13 +197,19 @@ export default function LiveGig({
     }
   };
   useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(
-      () => setProgress((p) => Math.min(100, p + speed * 0.5)),
-      180,
-    );
+    // Loading time is not music time: keep each excerpt's opening intact.
+    if (!running || audioStatus === "loading") return;
+    let last = performance.now();
+    const timer = setInterval(() => {
+      const now = performance.now();
+      const seconds = Math.min((now - last) / 1000, 0.5);
+      last = now;
+      setProgress((p) =>
+        Math.min(100, p + (seconds / Math.max(20, duration)) * 100),
+      );
+    }, 100);
     return () => clearInterval(timer);
-  }, [running, speed]);
+  }, [running, duration, audioStatus]);
   useEffect(() => {
     if (progress >= 100 && !result) finish();
     else if (progress >= 66 && checkpoint < 2) {
@@ -238,11 +297,11 @@ export default function LiveGig({
                   : "PAUSED"}
         </Tag>
       </div>
-      <div className="live-stage">
+      <div className="live-stage" ref={stageRef}>
         <GigStage
           energy={result ? result.score : energy}
           playing={running || !!result}
-          progress={progress}
+          progress={Math.floor(progress / 5) * 5}
         />
         <div className="live-overlay-badge">
           <span className={cx("live-dot", running && "red")} />
@@ -292,6 +351,22 @@ export default function LiveGig({
               <small>New fans</small>
             </div>
           </div>
+          <div className="audience-reaction" role="status">
+            <Hand size={18} />
+            {result.crowdReaction === "cheering"
+              ? "Applause and cheers from the crowd"
+              : result.crowdReaction === "clapping"
+                ? "The audience gives you a warm round of applause"
+                : "A few polite claps; the crowd stays quiet"}
+          </div>
+          {result.moraleDelta !== undefined && (
+            <p className="small">
+              Band morale {result.moraleDelta >= 0 ? "+" : ""}
+              {result.moraleDelta} · Arrangement difficulty{" "}
+              {result.repertoireDifficulty} · Playing ability{" "}
+              {result.bandAbility}
+            </p>
+          )}
           <div className="highlights">
             {result.highlights.map((h, i) => (
               <p key={i}>
@@ -306,13 +381,44 @@ export default function LiveGig({
         </div>
       ) : (
         <>
+          {!started && (
+            <Repertoire
+              week={game.week}
+              members={game.members}
+              selected={choices.setlist}
+              onChange={(setlist) => setChoices((c) => ({ ...c, setlist }))}
+            />
+          )}
+          <div className="now-playing">
+            <Disc3 size={25} />
+            <div>
+              <strong>
+                {started
+                  ? (currentTune?.band ?? "Choose your setlist")
+                  : "Ready in the record box"}
+              </strong>
+              <small>
+                {started
+                  ? `${currentTune?.title ?? ""} · ${audioStatus === "error" ? "Clip unavailable · synthetic preview" : !currentTune?.audioSrc ? "Synthetic preview" : audioStatus === "loading" ? "Loading clip" : running ? "Audio clip" : "Audio clip · paused"}`
+                  : choices.setlist
+                      .map((id) => TUNES.find((t) => t.id === id)?.band)
+                      .join(" → ")}
+              </small>
+            </div>
+            <span className="clip-duration">
+              {Math.floor(elapsed)} / {duration}s
+            </span>
+          </div>
           <div className="live-transport">
             <button
               className="icon-button"
               aria-label={
                 sound ? "Mute samba percussion" : "Enable samba percussion"
               }
-              onClick={() => setSound(!sound)}
+              onClick={() => {
+                if (!sound) void unlockAudio();
+                setSound(!sound);
+              }}
               disabled={!supported}
             >
               {sound ? <Volume2 size={19} /> : <VolumeX size={19} />}
@@ -326,23 +432,32 @@ export default function LiveGig({
                 OPENING GROOVE <b>THE BREAKDOWN</b> GRAND FINALE
               </span>
             </div>
-            <button
-              className="speed-button"
-              onClick={() => setSpeed((s) => (s === 1 ? 2 : s === 2 ? 4 : 1))}
-              aria-label="Change playback speed"
-            >
-              {speed}×
-            </button>
             {started && (
               <button
                 className="icon-button"
                 aria-label={running ? "Pause show" : "Resume show"}
-                onClick={() => setRunning((v) => !v)}
+                onClick={() => {
+                  if (!running && sound) void unlockAudio();
+                  setRunning((v) => !v);
+                }}
                 disabled={!running && choiceMode !== null}
               >
                 {running ? <Pause size={18} /> : <Play size={18} />}
               </button>
             )}
+          </div>
+          <div className="audience-controls">
+            <span>
+              Applause follows the show rating{!sound && " · sound is off"}
+            </span>
+            <label>
+              <input
+                type="checkbox"
+                checked={cheeringEnabled}
+                onChange={(e) => setCheeringEnabled(e.target.checked)}
+              />
+              Cheering audio
+            </label>
           </div>
           {!started || (!running && choiceMode) ? (
             <div className="conducting">
@@ -399,7 +514,9 @@ export default function LiveGig({
               </div>
               <button
                 className="button primary full"
+                disabled={choices.setlist.length < MIN_SETLIST}
                 onClick={() => {
+                  if (sound) void unlockAudio();
                   setStarted(true);
                   setDecisionPending(false);
                   setRunning(true);

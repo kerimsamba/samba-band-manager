@@ -1,4 +1,4 @@
-import { isPlanning } from "../game/engine";
+import { isPlanning, SEASON_WEEKS, CHRISTMAS_BUSK_ID } from "../game/engine";
 import {
   Check,
   CheckCheck,
@@ -52,8 +52,9 @@ export default function Gigs({
         >
           <ChevronLeft size={18} />
         </button>
-        {Array.from({ length: 4 }, (_, i) => game.week + weekOffset + i).map(
-          (week) => (
+        {Array.from({ length: 4 }, (_, i) => game.week + weekOffset + i)
+          .filter((week) => week <= SEASON_WEEKS)
+          .map((week) => (
             <div
               key={week}
               className={cx("calendar-week", week === game.week && "current")}
@@ -67,10 +68,10 @@ export default function Gigs({
                 offers
               </span>
             </div>
-          ),
-        )}
+          ))}
         <button
           className="icon-button"
+          disabled={game.week + weekOffset + 4 > SEASON_WEEKS}
           onClick={() => setWeekOffset((v) => v + 4)}
           aria-label="Later weeks"
         >
@@ -181,15 +182,20 @@ export default function Gigs({
                         disabled={
                           !!game.gameOver ||
                           !isPlanning(game) ||
-                          gig.week <= game.week
+                          gig.week <= game.week ||
+                          gig.id === CHRISTMAS_BUSK_ID
                         }
                         title={
-                          gig.week <= game.week
-                            ? "This week’s gig is committed; take the stage to fulfil it."
-                            : "Release this future booking"
+                          gig.id === CHRISTMAS_BUSK_ID
+                            ? "This annual booking stays in the diary."
+                            : gig.week <= game.week
+                              ? "This week’s gig is committed; take the stage to fulfil it."
+                              : "Release this future booking"
                         }
                       >
-                        Release
+                        {gig.id === CHRISTMAS_BUSK_ID
+                          ? "Annual booking"
+                          : "Release"}
                       </button>
                       {gig.week <= game.week ? (
                         <button

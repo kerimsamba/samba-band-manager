@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   INSTRUMENTS,
+  SEASON_WEEKS,
+  CHRISTMAS_BUSK_ID,
   advanceWeek as advanceWeeklyEvents,
   finishPlanning,
   isPlanning,
@@ -20,6 +22,18 @@ import {
   weeklyCost,
 } from "./engine";
 
+import {
+  TUNES,
+  MIN_SETLIST,
+  MAX_SETLIST,
+  assessSetlist,
+  getUnlockedTunes,
+  getDefaultSetlist,
+  getSetlistDuration,
+  getBandAbility,
+  validateSetlist,
+} from "./repertoire";
+
 // Existing scenario helpers explicitly finish the planning turn before events.
 const resolveGig: typeof resolveGigEvent = (state, id, choices) =>
   resolveGigEvent(finishPlanning(state), id, choices);
@@ -37,7 +51,7 @@ test("starts with a balanced roster and a deterministic booked hero gig", () => 
   const b = createGame(17);
   assert.deepEqual(a, b);
   assert.equal(a.bank, 2400);
-  assert.equal(a.gigs[0].name, "Kelvingrove Summer Social");
+  assert.equal(a.gigs[0].name, "Kelvingrove Community Social");
   assert.equal(a.gigs[0].booked, true);
   const counts = INSTRUMENTS.map(
     (instrument) => a.members.filter((m) => m.instrument === instrument).length,
@@ -151,7 +165,7 @@ test("weekly cost is charged once, rest restores energy, and terminal states sto
   assert.equal(setRehearsal(over, "groove"), over);
 });
 
-test("twentieth success immediately wins and cannot be resolved again", () => {
+test("twentieth success is progress, not an early season ending", () => {
   const base = createGame(303);
   const state = {
     ...base,
@@ -167,16 +181,22 @@ test("twentieth success immediately wins and cannot be resolved again", () => {
   const resolved = resolveGig(state, state.gigs[0].id, choices);
   assert.equal(resolved.result.success, true);
   assert.equal(resolved.state.successfulGigs, 20);
-  assert.equal(resolved.state.gameOver?.won, true);
+  assert.equal(resolved.state.gameOver, null);
+  assert.equal(advanceWeek(resolved.state).week, 2);
   assert.throws(
     () => resolveGig(resolved.state, resolved.result.gigId, choices),
-    /game is over/i,
+    /not found/i,
   );
 });
 
-test("a deterministic manager can play thirty weeks without stale offer deadlock", () => {
+test("a deterministic manager plays all 52 weeks and finishes with the Christmas busk", () => {
   let state = createGame(606);
-  for (let turn = 0; turn < 30 && !state.gameOver; turn++) {
+  let planningTurns = 0;
+  for (let turn = 0; turn < SEASON_WEEKS && !state.gameOver; turn++) {
+    planningTurns++;
+    assert.equal(state.week, turn + 1);
+    assert.ok(state.gigs.every((gig) => gig.week <= SEASON_WEEKS));
+    assert.deepEqual(loadGame(JSON.stringify(state)), state);
     const nextOffer = state.gigs.find(
       (g) => !g.booked && g.week === state.week + 1,
     );
@@ -190,7 +210,16 @@ test("a deterministic manager can play thirty weeks without stale offer deadlock
     state = advanceWeek(state);
   }
   assert.equal(state.gameOver?.won, true);
-  assert.equal(state.successfulGigs, 20);
+  assert.equal(state.week, SEASON_WEEKS);
+  assert.equal(planningTurns, SEASON_WEEKS);
+  assert.ok(state.successfulGigs > 20);
+  assert.equal(state.history.at(-1)?.gigId, CHRISTMAS_BUSK_ID);
+  assert.equal(
+    state.history.filter((result) => result.gigId === CHRISTMAS_BUSK_ID).length,
+    1,
+  );
+  assert.deepEqual(loadGame(JSON.stringify(state)), state);
+  assert.equal(advanceWeek(state), state);
 });
 
 test("secondary-instrument matching finds a complete lineup without duplicate players", () => {
@@ -395,4 +424,356 @@ test("planning and event saves round-trip and older v2 saves remain playable", (
   assert.ok(restored);
   assert.equal(isPlanning(restored), true);
   assert.equal(loadGame(JSON.stringify({ ...state, phase: "unknown" })), null);
+});
+
+test("the Christmas busk is a fixed regular Community booking, never released or duplicated", () => {
+  const base = createGame(93);
+  const busk = base.gigs.find((gig) => gig.id === CHRISTMAS_BUSK_ID)!;
+  assert.equal(busk.name, "Christmas busk");
+  assert.equal(busk.type, "Community");
+  assert.equal(busk.week, 52);
+  assert.equal(busk.booked, true);
+  assert.match(busk.location, /Glasgow/);
+  assert.throws(() => unbookGig(base, busk.id), /fixed/i);
+  assert.throws(() => resolveGig(base, busk.id, choices), /future/i);
+  const end = { ...base, week: 52, gigs: [busk] };
+  assert.throws(() => advanceWeek(end), /resolve all booked/i);
+  assert.throws(() => advanceWeek({ ...end, gigs: [] }), /no week 53/i);
+  const extra = { ...base.gigs[0], id: "late-random", week: 52, booked: false };
+  assert.throws(
+    () => bookGig({ ...base, gigs: [...base.gigs, extra] }, extra.id),
+    /reserved/i,
+  );
+  const earlier = { ...extra, week: 51, booked: true };
+  assert.throws(
+    () => resolveGig({ ...end, gigs: [earlier, busk] }, busk.id, choices),
+    /final gig/i,
+  );
+});
+
+test("late-year turns create no offers for the finale or after the end of the year", () => {
+  const base = createGame(45);
+  const busk = base.gigs.find((gig) => gig.id === CHRISTMAS_BUSK_ID)!;
+  let state = { ...base, week: 47, bank: 10000, gigs: [busk] };
+  while (state.week < SEASON_WEEKS) {
+    state = advanceWeek(state);
+    assert.ok(state.gigs.every((gig) => gig.week <= SEASON_WEEKS));
+    assert.deepEqual(
+      state.gigs
+        .filter((gig) => gig.week === SEASON_WEEKS)
+        .map((gig) => gig.id),
+      [CHRISTMAS_BUSK_ID],
+    );
+  }
+  const result = resolveGig(state, busk.id, choices);
+  assert.equal(result.state.gameOver?.won, true);
+  assert.equal(result.state.week, SEASON_WEEKS);
+});
+
+test("active legacy saves migrate once and completed legacy games keep their conclusion", () => {
+  const legacy = createGame(40);
+  delete legacy.seasonWeeks;
+  delete legacy.phase;
+  legacy.week = 50;
+  legacy.gigs = legacy.gigs.filter((gig) => gig.id !== CHRISTMAS_BUSK_ID);
+  legacy.gigs.push({
+    ...legacy.gigs[0],
+    id: "legacy52",
+    week: 52,
+    booked: true,
+  });
+  legacy.gigs.push({
+    ...legacy.gigs[0],
+    id: "legacy53",
+    week: 53,
+    booked: false,
+  });
+  const migrated = loadGame(JSON.stringify(legacy))!;
+  assert.ok(migrated);
+  assert.equal(migrated.seasonWeeks, 52);
+  assert.equal(isPlanning(migrated), true);
+  assert.equal(
+    migrated.gigs.filter((gig) => gig.id === CHRISTMAS_BUSK_ID).length,
+    1,
+  );
+  assert.ok(
+    migrated.gigs.every((gig) => gig.week < 52 || gig.id === CHRISTMAS_BUSK_ID),
+  );
+  assert.deepEqual(loadGame(JSON.stringify(migrated)), migrated);
+  assert.deepEqual(
+    loadGame(JSON.stringify({ ...migrated, seasonWeeks: undefined })),
+    migrated,
+  );
+  const ended = {
+    ...legacy,
+    gameOver: { won: true, reason: "Twenty successful gigs completed." },
+  };
+  assert.deepEqual(loadGame(JSON.stringify(ended)), ended);
+  assert.equal(loadGame(JSON.stringify({ ...legacy, week: 53 })), null);
+});
+
+test("new saves reject missing, changed, duplicated or bypassed finale data", () => {
+  const base = createGame(51);
+  const badCases = [
+    { ...base, seasonWeeks: 53 },
+    { ...base, week: 53 },
+    { ...base, gigs: base.gigs.filter((gig) => gig.id !== CHRISTMAS_BUSK_ID) },
+    {
+      ...base,
+      gigs: base.gigs.map((gig) =>
+        gig.id === CHRISTMAS_BUSK_ID ? { ...gig, booked: false } : gig,
+      ),
+    },
+    {
+      ...base,
+      gigs: base.gigs.map((gig) =>
+        gig.id === CHRISTMAS_BUSK_ID ? { ...gig, week: 51 } : gig,
+      ),
+    },
+    {
+      ...base,
+      gigs: [...base.gigs, { ...base.gigs[0], id: "random52", week: 52 }],
+    },
+    {
+      ...base,
+      gigs: [...base.gigs, { ...base.gigs[0], id: "random53", week: 53 }],
+    },
+    {
+      ...base,
+      gigs: [
+        ...base.gigs,
+        base.gigs.find((gig) => gig.id === CHRISTMAS_BUSK_ID)!,
+      ],
+    },
+    { ...base, gameOver: { won: true, reason: "skipped finale" } },
+  ];
+  for (const bad of badCases) assert.equal(loadGame(JSON.stringify(bad)), null);
+});
+
+test("ten placeholder tunes unlock throughout the season and require two or three distinct choices", () => {
+  assert.equal(TUNES.length, 10);
+  assert.equal(new Set(TUNES.map((tune) => tune.id)).size, 10);
+  assert.equal(getUnlockedTunes(1).length, 3);
+  assert.equal(getUnlockedTunes(45).length, 9);
+  assert.equal(getUnlockedTunes(46).length, 10);
+  assert.equal(MIN_SETLIST, 2);
+  assert.equal(MAX_SETLIST, 3);
+  assert.ok(
+    TUNES.every(
+      (tune) =>
+        tune.audioSrc === null &&
+        tune.durationSeconds >= 10 &&
+        tune.durationSeconds <= 20,
+    ),
+  );
+  assert.equal(getSetlistDuration(getDefaultSetlist(1)), 26);
+  validateSetlist(getDefaultSetlist(1), 1);
+  validateSetlist(
+    TUNES.slice(0, 3).map((tune) => tune.id),
+    1,
+  );
+  for (const ids of [
+    [],
+    ["mocidade"],
+    ["mocidade", "mocidade"],
+    ["missing", "mocidade"],
+    ["mocidade", "salgueiro"],
+    TUNES.slice(0, 4).map((tune) => tune.id),
+    null,
+    "mocidade",
+  ])
+    assert.throws(() => validateSetlist(ids, 1));
+  const base = createGame(21);
+  assert.throws(
+    () =>
+      resolveGig(base, base.gigs[0].id, {
+        ...choices,
+        setlist: ["mocidade", "salgueiro"],
+      }),
+    /unlocks/i,
+  );
+  assert.deepEqual(
+    resolveGig(base, base.gigs[0].id, choices).result.setlist,
+    getDefaultSetlist(1),
+  );
+});
+
+test("overreaching repertoire lowers score and morale using actual attending players", () => {
+  const base = createGame(303);
+  const state = {
+    ...base,
+    week: 46,
+    morale: 76,
+    members: base.members.map((member) => ({
+      ...member,
+      skill: 70,
+      reliability: 100,
+      energy: 100,
+      morale: 76,
+    })),
+  };
+  const easy = resolveGig(state, state.gigs[0].id, {
+    ...choices,
+    setlist: ["mocidade", "mangueira"],
+  });
+  const hard = resolveGig(state, state.gigs[0].id, {
+    ...choices,
+    setlist: ["grande-rio", "unidos-de-padre-miguel"],
+  });
+  assert.deepEqual(easy.result.attendeeIds, hard.result.attendeeIds);
+  assert.equal(hard.result.success, true);
+  assert.ok(hard.result.score < easy.result.score);
+  assert.ok(hard.state.morale < state.morale);
+  assert.ok(hard.result.moraleDelta! < 0);
+  assert.ok(hard.state.morale < easy.state.morale);
+  for (const id of hard.result.attendeeIds) {
+    const before = state.members.find((member) => member.id === id)!;
+    assert.ok(
+      hard.state.members.find((member) => member.id === id)!.morale <
+        before.morale,
+    );
+  }
+  assert.equal(
+    hard.result.bandAbility,
+    getBandAbility(
+      state.members.filter((member) =>
+        hard.result.attendeeIds.includes(member.id),
+      ),
+    ),
+  );
+  assert.equal(hard.result.repertoireDifficulty, 88);
+  assert.equal(
+    hard.result.repertoirePenalty,
+    assessSetlist(hard.result.setlist!, hard.result.bandAbility!).scorePenalty,
+  );
+  const mixed = resolveGig(state, state.gigs[0].id, {
+    ...choices,
+    setlist: ["mocidade", "unidos-de-padre-miguel"],
+  });
+  assert.ok(mixed.result.repertoireDifficulty! < 70);
+  assert.ok(mixed.result.repertoirePenalty! > 0);
+  assert.ok(mixed.result.score < easy.result.score);
+  assert.ok(mixed.result.moraleDelta! < 0);
+  const missedExperts = {
+    ...state,
+    members: state.members.map((member) =>
+      hard.result.attendeeIds.includes(member.id)
+        ? member
+        : { ...member, skill: 100 },
+    ),
+  };
+  const attended = resolveGig(missedExperts, state.gigs[0].id, {
+    ...choices,
+    setlist: hard.result.setlist,
+  });
+  assert.deepEqual(attended.result.attendeeIds, hard.result.attendeeIds);
+  assert.equal(attended.result.bandAbility, hard.result.bandAbility);
+  assert.equal(attended.result.score, hard.result.score);
+  const absentExpert = {
+    ...state.members[0],
+    id: "absent-expert",
+    skill: 100,
+    status: "injured" as const,
+    statusWeeks: 1,
+  };
+  assert.equal(getBandAbility([...state.members, absentExpert]), 70);
+});
+
+test("repertoire result fields round-trip, legacy results load, invalid new fields reject", () => {
+  const base = createGame(87);
+  const played = resolveGig(base, base.gigs[0].id, choices).state;
+  assert.deepEqual(loadGame(JSON.stringify(played)), played);
+  const legacy = structuredClone(played);
+  for (const key of [
+    "setlist",
+    "repertoireDifficulty",
+    "bandAbility",
+    "moraleDelta",
+    "repertoirePenalty",
+    "crowdReaction",
+  ] as const)
+    delete legacy.history[0][key];
+  assert.deepEqual(loadGame(JSON.stringify(legacy)), legacy);
+  for (const override of [
+    { setlist: ["mocidade", "mocidade"] },
+    { setlist: ["mocidade", "unidos-de-padre-miguel"] },
+    { repertoireDifficulty: "hard" },
+    { bandAbility: 101 },
+    { moraleDelta: -101 },
+    { repertoirePenalty: -1 },
+    { crowdReaction: "unknown" },
+  ]) {
+    const bad = { ...played, history: [{ ...played.history[0], ...override }] };
+    assert.equal(loadGame(JSON.stringify(bad)), null);
+  }
+});
+
+test("the finale concludes a surviving year even with a scrappy set, while ordinary losses still apply", () => {
+  const base = createGame(303);
+  const busk = base.gigs.find((gig) => gig.id === CHRISTMAS_BUSK_ID)!;
+  const state = {
+    ...base,
+    week: 52,
+    gigs: [busk],
+    members: base.members.map((member) => ({
+      ...member,
+      skill: 0,
+      reliability: 100,
+      energy: 100,
+    })),
+  };
+  const ending = resolveGig(state, busk.id, choices);
+  assert.equal(ending.result.success, false);
+  assert.equal(ending.state.gameOver?.won, true);
+  assert.deepEqual(loadGame(JSON.stringify(ending.state)), ending.state);
+  assert.throws(
+    () => resolveGig(ending.state, busk.id, choices),
+    /game is over/i,
+  );
+  const lost = resolveGig({ ...state, bank: -1000 }, busk.id, choices);
+  assert.equal(lost.state.gameOver?.won, false);
+  assert.deepEqual(loadGame(JSON.stringify(lost.state)), lost.state);
+  const legacy = { ...state, seasonWeeks: undefined, gigs: [] };
+  const migrated = loadGame(JSON.stringify(legacy))!;
+  assert.equal(migrated.gigs.length, 1);
+  assert.equal(
+    resolveGig(migrated, CHRISTMAS_BUSK_ID, choices).state.gameOver?.won,
+    true,
+  );
+});
+
+test("repertoire penalties remain visible when conducting would otherwise cap the score", () => {
+  const base = createGame(303);
+  const state = {
+    ...base,
+    week: 46,
+    morale: 100,
+    upgrades: { transport: 3, kit: 3, promotion: 3 },
+    members: base.members.map((member) => ({
+      ...member,
+      skill: 75,
+      reliability: 100,
+      energy: 100,
+      morale: 100,
+    })),
+  };
+  const plan = {
+    approach: "bold" as const,
+    cue: "solo" as const,
+    finale: "encore" as const,
+  };
+  const easy = resolveGig(state, state.gigs[0].id, {
+    ...plan,
+    setlist: ["mocidade", "mangueira"],
+  });
+  const hard = resolveGig(state, state.gigs[0].id, {
+    ...plan,
+    setlist: ["grande-rio", "unidos-de-padre-miguel"],
+  });
+  assert.equal(easy.result.score, 100);
+  assert.equal(
+    hard.result.score,
+    easy.result.score - hard.result.repertoirePenalty!,
+  );
+  assert.ok(hard.result.moraleDelta! < 0);
 });

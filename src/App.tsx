@@ -37,11 +37,14 @@ import Finances from "./components/Finances";
 import Gigs from "./components/Gigs";
 import GigStage from "./components/GigStage";
 import LiveGig from "./components/LiveGig";
+import Repertoire from "./components/Repertoire";
 import HomeActions from "./components/HomeActions";
 import { Avatar, Empty, Meter, Tag } from "./components/ui";
 import type { GameState, Gig, Member } from "./game/engine";
 import {
   advanceWeek,
+  SEASON_WEEKS,
+  CHRISTMAS_BUSK_ID,
   finishPlanning,
   isPlanning,
   bookGig,
@@ -99,10 +102,13 @@ export default function App() {
     ? game.members.find((m) => m.id === selectedMember.id)
     : null;
   const due = game.gigs.filter((g) => g.booked && g.week <= game.week);
+  const upcoming = game.gigs.filter(
+    (g) => g.id !== CHRISTMAS_BUSK_ID || g.week <= game.week + 3,
+  );
   const next =
     due[0] ||
-    [...game.gigs].filter((g) => g.booked).sort((a, b) => a.week - b.week)[0] ||
-    game.gigs[0];
+    [...upcoming].filter((g) => g.booked).sort((a, b) => a.week - b.week)[0] ||
+    [...upcoming].sort((a, b) => a.week - b.week)[0];
   const averageSkill = Math.round(
     game.members.reduce((n, m) => n + m.skill, 0) /
       Math.max(game.members.length, 1),
@@ -231,11 +237,13 @@ export default function App() {
             <span className="season-icon">
               <Trophy size={20} />
             </span>
-            <small>THE ROAD TO MAIN STAGE</small>
-            <strong>Little band. Big ambitions.</strong>
-            <Meter value={game.successfulGigs * 5} />
+            <small>A YEAR WITH THE BAND</small>
+            <strong>One week at a time.</strong>
+            <Meter value={(game.week / SEASON_WEEKS) * 100} />
             <div>
-              <span>{game.successfulGigs} / 20 successful gigs</span>
+              <span>
+                Week {game.week} / {SEASON_WEEKS}
+              </span>
               <Flag size={13} />
             </div>
           </div>
@@ -292,7 +300,7 @@ export default function App() {
             <div>
               <div className="eyebrow">
                 <span /> SEASON 01 <b>•</b> WEEK{" "}
-                {String(game.week).padStart(2, "0")}
+                {String(game.week).padStart(2, "0")} <b> / {SEASON_WEEKS}</b>
               </div>
               <h1>
                 {
@@ -357,7 +365,9 @@ export default function App() {
                   {due.length
                     ? `${due.length} booked ${due.length === 1 ? "gig remains" : "gigs remain"}. Play them when ready.`
                     : "The week’s gig events are complete."}{" "}
-                  Management changes reopen in week {game.week + 1}.
+                  {game.week < SEASON_WEEKS
+                    ? `Management changes reopen in week ${game.week + 1}.`
+                    : "The season finishes after this week’s gigs."}
                 </p>
               </div>
             </div>
@@ -368,7 +378,7 @@ export default function App() {
               <div>
                 <strong>
                   {game.gameOver.won
-                    ? "You made the main stage!"
+                    ? "A year of making music."
                     : "The curtain falls."}
                 </strong>
                 <p>{game.gameOver.reason}</p>
@@ -462,7 +472,7 @@ export default function App() {
                 <section className="panel gig-hero">
                   <div className="panel-head">
                     <div className="section-title">
-                      <span className="live-dot" /> THE NEXT BIG THING
+                      <span className="live-dot" /> NEXT IN THE DIARY
                     </div>
                     <Tag tone="purple">{next?.type || "Rehearsal"}</Tag>
                   </div>
@@ -729,7 +739,12 @@ export default function App() {
                   <Tag tone="purple">WEEK {game.week}</Tag>
                 </div>
                 <div className="rehearsal-scene">
-                  <GigStage mode="rehearsal" energy={game.morale} compact />
+                  <GigStage
+                    mode="rehearsal"
+                    energy={game.morale}
+                    playing={!liveGig}
+                    compact
+                  />
                 </div>
                 <div className="rehearsal-options">
                   {(["groove", "showmanship", "rest"] as const).map(
@@ -831,6 +846,9 @@ export default function App() {
                   </p>
                 </div>
               </section>
+              <section className="panel repertoire-panel">
+                <Repertoire week={game.week} members={game.members} />
+              </section>
             </div>
           )}
           {page === "finances" && (
@@ -908,8 +926,9 @@ export default function App() {
           {modal === "help" ? (
             <>
               <p className="dialog-intro">
-                Take a chaotic community samba band from the rehearsal room to
-                the main stage. Your goal: <strong>20 successful gigs.</strong>
+                Manage a community samba band through{" "}
+                <strong>52 weekly turns.</strong> Keep the band together, build
+                a repertoire, and play the gigs in your diary.
               </p>
               <div className="help-steps">
                 {[
@@ -921,12 +940,12 @@ export default function App() {
                   [
                     "02",
                     "Build your diary",
-                    "Book gigs that match your lineup. Each player can fill only one instrument role. Attendance is a forecast, never a promise.",
+                    "Book gigs that match your lineup. Each player can fill only one instrument role. Attendance is a forecast, never a promise. The Glasgow Christmas busk is a fixed booking in week 52.",
                   ],
                   [
                     "03",
                     "Put on a show",
-                    "Enter gig day, pick your approach and make two live conducting decisions. Your band’s skill, energy and choices shape the result.",
+                    "Choose two or three unlocked tunes for a 20–60 second set, then pick your approach and make two live conducting decisions. Arrangements above the playing band’s skill reduce score and morale.",
                   ],
                   [
                     "04",

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type SambaAudioOptions = {
   enabled: boolean;
@@ -21,15 +21,19 @@ const normalizeEnergy = (value: number) =>
   Math.max(0, Math.min(1, value > 1 ? value / 100 : value));
 
 /**
- * A small, dependency-free samba bed. AudioContext creation is deliberately
- * gated by `enabled`, so callers can tie that flag to an explicit user action.
+ * A small, dependency-free percussion preview. AudioContext creation is gated
+ * by `enabled` playback or an explicit call to the gesture unlock handler.
  */
 export function useSambaAudio({
   enabled,
   playing,
   energy,
   tempo = 108,
-}: SambaAudioOptions): { supported: boolean } {
+}: SambaAudioOptions): {
+  supported: boolean;
+  error: boolean;
+  unlockAudio: () => Promise<void>;
+} {
   const contextRef = useRef<AudioContext | null>(null);
   const masterRef = useRef<GainNode | null>(null);
   const compressorRef = useRef<DynamicsCompressorNode | null>(null);
@@ -40,6 +44,7 @@ export function useSambaAudio({
   const activeSourcesRef = useRef<Set<AudioScheduledSourceNode>>(new Set());
   const energyRef = useRef(normalizeEnergy(energy));
   const tempoRef = useRef(tempo);
+  const [error, setError] = useState(false);
 
   const supported =
     typeof window !== "undefined" &&
@@ -56,13 +61,14 @@ export function useSambaAudio({
     tempoRef.current = Math.max(50, Math.min(220, tempo));
   }, [tempo]);
 
-  useEffect(() => {
-    if (!enabled || !playing || !supported || contextRef.current) return;
+  const ensureContext = useCallback(() => {
+    if (contextRef.current) return contextRef.current;
+    if (!supported) return null;
 
     const AudioContextConstructor =
       (window as AudioWindow).AudioContext ||
       (window as AudioWindow).webkitAudioContext;
-    if (!AudioContextConstructor) return;
+    if (!AudioContextConstructor) return null;
 
     const context = new AudioContextConstructor();
     const compressor = context.createDynamicsCompressor();
@@ -91,12 +97,31 @@ export function useSambaAudio({
     compressorRef.current = compressor;
     masterRef.current = master;
     noiseBufferRef.current = noiseBuffer;
+    return context;
+  }, [supported]);
 
+  // Call directly from a click handler; React effects run after user activation.
+  const unlockAudio = useCallback(async () => {
+    try {
+      const context = ensureContext();
+      if (context?.state === "suspended") await context.resume();
+      setError(!context || context.state !== "running");
+    } catch {
+      setError(true);
+    }
+  }, [ensureContext]);
+
+  useEffect(() => {
+    const activeSources = activeSourcesRef.current;
     return () => {
+      const context = contextRef.current;
+      const master = masterRef.current;
+      const compressor = compressorRef.current;
       if (schedulerRef.current !== null) {
         window.clearInterval(schedulerRef.current);
         schedulerRef.current = null;
       }
+      if (!context || !master || !compressor) return;
       const stopAt = context.currentTime + 0.015;
       master.gain.cancelScheduledValues(context.currentTime);
       master.gain.setValueAtTime(
@@ -104,7 +129,7 @@ export function useSambaAudio({
         context.currentTime,
       );
       master.gain.linearRampToValueAtTime(0.0001, stopAt);
-      activeSourcesRef.current.forEach((source) => {
+      activeSources.forEach((source) => {
         try {
           source.stop(stopAt);
         } catch {
@@ -112,33 +137,45 @@ export function useSambaAudio({
         }
         source.disconnect();
       });
-      activeSourcesRef.current.clear();
+      activeSources.clear();
       master.disconnect();
       compressor.disconnect();
-      void context.close();
+      void context.close().catch(() => undefined);
       contextRef.current = null;
       masterRef.current = null;
       compressorRef.current = null;
       noiseBufferRef.current = null;
     };
-  }, [enabled, playing, supported]);
+  }, []);
 
   useEffect(() => {
-    const context = contextRef.current;
+    if (!enabled || !playing) return;
+    let context: AudioContext | null;
+    try {
+      context = ensureContext();
+    } catch {
+      setError(true);
+      return;
+    }
     const master = masterRef.current;
-    if (!enabled || !playing || !context || !master) return;
+    if (!context || !master) return;
+    const activeContext = context;
 
     const pan = (value: number): StereoPannerNode => {
-      const node = context.createStereoPanner();
+      const node = activeContext.createStereoPanner();
       node.pan.value = Math.max(-1, Math.min(1, value));
       return node;
     };
 
-    const track = (source: AudioScheduledSourceNode) => {
+    const track = (source: AudioScheduledSourceNode, nodes: AudioNode[]) => {
       activeSourcesRef.current.add(source);
       source.addEventListener(
         "ended",
-        () => activeSourcesRef.current.delete(source),
+        () => {
+          activeSourcesRef.current.delete(source);
+          source.disconnect();
+          nodes.forEach((node) => node.disconnect());
+        },
         { once: true },
       );
     };
@@ -152,8 +189,8 @@ export function useSambaAudio({
       stereo: number,
       bend = 0,
     ) => {
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
+      const oscillator = activeContext.createOscillator();
+      const gain = activeContext.createGain();
       const panner = pan(stereo);
       oscillator.type = type;
       oscillator.frequency.setValueAtTime(Math.max(20, frequency), time);
@@ -171,7 +208,7 @@ export function useSambaAudio({
       oscillator.connect(gain).connect(panner).connect(compressorRef.current!);
       oscillator.start(time);
       oscillator.stop(time + duration + 0.01);
-      track(oscillator);
+      track(oscillator, [gain, panner]);
     };
 
     const noise = (
@@ -182,9 +219,9 @@ export function useSambaAudio({
       stereo: number,
     ) => {
       if (!noiseBufferRef.current) return;
-      const source = context.createBufferSource();
-      const filter = context.createBiquadFilter();
-      const gain = context.createGain();
+      const source = activeContext.createBufferSource();
+      const filter = activeContext.createBiquadFilter();
+      const gain = activeContext.createGain();
       const panner = pan(stereo);
       source.buffer = noiseBufferRef.current;
       filter.type = "highpass";
@@ -202,7 +239,7 @@ export function useSambaAudio({
         .connect(compressorRef.current!);
       source.start(time);
       source.stop(time + duration + 0.01);
-      track(source);
+      track(source, [filter, gain, panner]);
     };
 
     const scheduleStep = (step: number, time: number) => {
@@ -256,8 +293,11 @@ export function useSambaAudio({
     };
 
     const scheduleAhead = () => {
-      const now = context.currentTime;
+      const now = activeContext.currentTime;
       const stepDuration = 60 / tempoRef.current / 4;
+      // Do not schedule a burst of old notes after a throttled background tab.
+      if (nextStepTimeRef.current < now - LOOK_AHEAD_SECONDS)
+        nextStepTimeRef.current = now + 0.01;
       while (nextStepTimeRef.current < now + LOOK_AHEAD_SECONDS) {
         scheduleStep(stepRef.current, nextStepTimeRef.current);
         nextStepTimeRef.current += stepDuration;
@@ -265,7 +305,7 @@ export function useSambaAudio({
       }
     };
 
-    if (context.state === "suspended") void context.resume();
+    void unlockAudio();
     master.gain.cancelScheduledValues(context.currentTime);
     master.gain.setValueAtTime(
       Math.max(0.0001, master.gain.value),
@@ -293,7 +333,7 @@ export function useSambaAudio({
         }
       });
     };
-  }, [enabled, playing]);
+  }, [enabled, playing, ensureContext, unlockAudio]);
 
-  return { supported };
+  return { supported, error, unlockAudio };
 }
