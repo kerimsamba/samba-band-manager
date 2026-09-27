@@ -5,11 +5,11 @@
   width: 100%;
   overflow: hidden;
   border-radius: 20px;
-  background: #d8c5e0;
+  background: #284331;
   isolation: isolate;
   box-shadow:
-    0 22px 45px rgba(53, 30, 83, 0.18),
-    inset 0 0 0 1px rgba(78, 40, 108, 0.1);
+    0 22px 45px rgba(14, 32, 21, 0.18),
+    inset 0 0 0 1px rgba(225, 200, 145, 0.15);
 }
 
 .gig-stage__svg {
@@ -129,9 +129,9 @@
   gap: 7px;
   max-width: calc(100% - 24px);
   padding: 6px 11px;
-  border: 1px solid #fff2d438;
+  border: 1px solid #dfc88980;
   border-radius: 999px;
-  background: #2b2041e8;
+  background: #203829ed;
   color: #fff2d4;
   box-shadow: 0 3px 12px #20152b24;
   transform: translateX(-50%);

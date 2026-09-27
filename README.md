@@ -2,7 +2,7 @@
 
 **Big rhythms. Beautiful chaos.** A playable management game about building a community samba band in Glasgow. Develop the musicians, book Scottish gigs, conduct the show, and keep the group chat from falling apart.
 
-This is the second-generation version of Samba Band Manager, rebuilt in React and TypeScript with an animated gig world. The untouched original is preserved in [`docs/original.html`](docs/original.html).
+This is the second-generation version of Samba Band Manager, rebuilt in React and TypeScript with an isometric band headquarters and an animated gig world. The untouched original is preserved in [`docs/original.html`](docs/original.html).
 
 ## Play locally
 
@@ -17,7 +17,7 @@ Open the localhost address Vite prints. The game works on desktop and phone-size
 
 ## What you can do
 
-- **Clubhouse:** choose equally presented actions for rehearsal, players, invitations, this week’s bookings, finances, and finishing the weekly turn. See the next gig, morale, readiness, energy, and band news.
+- **Band HQ:** select the rehearsal hall, clubhouse, kit shed or gig board on the isometric map. The command panel gives access to the real rehearsal, roster, finance and booking actions. A compact resource bar shows the current band balance, people and spirit; expand **Band report** for readiness, the next gig and news.
 - **The band:** search and sort 30 distinct starting players, inspect their strengths, recruit, and cross-train across eight samba instruments.
 - **Gigs & calendar:** book future events, release future bookings, avoid same-day clashes, and review past performances.
 - **Rehearsal room:** choose groove, showmanship, or rest; run one £80 rehearsal each week.
@@ -25,7 +25,7 @@ Open the localhost address Vite prints. The game works on desktop and phone-size
 - **Band journal:** follow gig outcomes, expenses, grants, injuries, and rehearsal-room drama.
 - **Live gig day:** watch animated drummers, dancing crowds, lights, and confetti. Choose your opening approach, call a mid-show cue, and decide how to finish. Build a two- or three-tune setlist from your unlocked record box. Optional audio plays only when enabled, with applause and optional cheering after the show.
 
-Shows contain 20–60 seconds of music (two or three 10–20 second excerpts), with pauses for conducting choices. Shows support pause and skipping to the result. Playback stays at normal speed for recorded music. Closing an unfinished show stores the performance position in the current browser tab; reopening the gig resumes from that point as long as the band state has not changed. The stage is a stylized representation of the band, not a one-avatar-per-attendee visualization.
+Shows contain 20–60 seconds of music (two or three 10–20 second excerpts), with pauses for conducting choices. Shows support pause and skipping to the result. Playback stays at normal speed for recorded music. Closing an unfinished show stores the performance position in the current browser tab; reopening the gig resumes from that point as long as the band state has not changed. The stage shows one animated performer per attending musician, with surdos at the back. The same deterministic attendance is used for the show and its result. Crowd reactions on the result screen follow the resolved performance.
 
 ## The season
 
@@ -71,7 +71,9 @@ Playwright uses its installed Chromium, with a local Google Chrome fallback on m
 src/
   App.tsx                  App shell, clubhouse, rehearsal, journal, save management
   components/
-    HomeActions.tsx        Weekly planning choices and intermediate gig events
+    HomeActions.tsx        Isometric HQ, selected-building commands and weekly turn
+    band-hq.css            Responsive HQ map and command panel
+    live-gig.css           Live performance HUD and conducting controls
     Band.tsx               Roster, filtering, recruitment
     Gigs.tsx               Calendar, invitations, gig history
     Finances.tsx           Budget and investments
@@ -88,7 +90,7 @@ src/
     engine.test.ts         Economy, matching, progression, persistence invariants
 ```
 
-All artwork and percussion are generated locally by SVG/CSS and Web Audio. Fonts are bundled with the app, so the production build makes no external font or asset requests. The UI respects reduced-motion preferences; sound is off initially.
+Musicians and crowd animations use SVG/CSS; synthetic percussion uses Web Audio. The HQ and park scenery are bundled WebP assets generated for this interface; their prompts and provenance are in [`docs/art-assets.md`](docs/art-assets.md). All labels, buttons, values and decisions remain real HTML controls rather than text baked into artwork. Fonts are bundled with the app, so the production build makes no external font or asset requests. The UI respects reduced-motion preferences; sound is off initially.
 
 ## Deploy
 
@@ -101,3 +103,9 @@ This is a static Vite application. On Vercel, Netlify, or another static host:
 No server-side environment variables are needed. Opening the source `index.html` directly is no longer supported; use the dev server or the built site.
 
 See [`docs/REVIEW.md`](docs/REVIEW.md) for the review findings, changes, and remaining limits.
+
+## RTS interface
+
+The headquarters and gigs use a forest-green and brass strategy-game theme. Selecting a building is free and does not advance time. Rehearsal still costs £80 once per week; the weekly-turn button retains the existing planning → gig events → next week flow. The game uses the same v2 saves. Keyboard controls, reduced motion and 320–430px layouts are supported.
+
+See [`docs/rts-interface-2026-09-27.md`](docs/rts-interface-2026-09-27.md) for the implementation and verification record.

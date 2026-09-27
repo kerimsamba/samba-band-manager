@@ -88,6 +88,7 @@ export default function App() {
     }
   });
   const [page, setPage] = useState("overview");
+  const [reportOpen, setReportOpen] = useState(false);
   const [gigsFilter, setGigsFilter] = useState("all");
   const [toast, setToast] = useState("");
   const [saveError, setSaveError] = useState(false);
@@ -175,10 +176,81 @@ export default function App() {
     URL.revokeObjectURL(url);
     notify("Your band’s story is backed up.");
   };
+  const resourceCards = (
+    <div className="stats-grid">
+      {[
+        {
+          label: "Band balance",
+          value: money(game.bank),
+          caption: "The keep-us-going fund",
+          icon: Wallet,
+          color: "purple",
+          detail: "In the bank",
+        },
+        {
+          label: "Our people",
+          value: String(game.members.length),
+          caption: `${game.members.filter((m) => m.status === "active").length} ready to make some noise`,
+          icon: Users,
+          color: "blue",
+          detail: "Band members",
+        },
+        {
+          label: "Reputation",
+          value: `${game.reputation}`,
+          caption:
+            game.reputation >= 60
+              ? "Word is getting around"
+              : "Making a name for ourselves",
+          icon: Star,
+          color: "orange",
+          detail: "/ 100",
+        },
+        {
+          label: "Band spirit",
+          value: `${game.morale}%`,
+          caption:
+            game.morale >= 65
+              ? "Good vibes in the group chat"
+              : "Time for a little encouragement",
+          icon: Heart,
+          color: "pink",
+          detail: game.morale >= 65 ? "Feeling good" : "Needs some love",
+        },
+      ].map((s) => (
+        <div className="stat-card" key={s.label}>
+          <div className="stat-top">
+            <span>{s.label}</span>
+            <span className={cx("stat-icon", s.color)}>
+              <s.icon size={17} />
+            </span>
+          </div>
+          <div className="stat-value">
+            {s.value}
+            <small>{s.detail}</small>
+          </div>
+          <div className="stat-caption">
+            {s.label === "Reputation" ? (
+              <TrendingUp size={13} />
+            ) : (
+              <span className="tiny-dot" />
+            )}
+            {s.caption}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
   return (
-    <div className="app-shell">
+    <div
+      className={cx(
+        "app-shell",
+        "rts-shell",
+        page === "overview" && "rts-overview",
+      )}
+    >
       <a className="skip-link" href="#main-content">
-        Skip to clubhouse content
+        Skip to game content
       </a>
       <aside className="sidebar">
         <a
@@ -260,7 +332,8 @@ export default function App() {
       <div className="workspace">
         <header className="topbar">
           <div className="breadcrumb">
-            Clyde City Samba <span>/</span>
+            <span className="topbar-brand">Samba Social</span>
+            <span>/</span>
             <strong>{tabs.find((t) => t.id === page)?.name}</strong>
           </div>
           <div className="topbar-actions">
@@ -306,7 +379,7 @@ export default function App() {
                 {
                   (
                     {
-                      overview: "Big rhythms. Beautiful chaos.",
+                      overview: "Your band HQ",
                       band: "Good people. Great noise.",
                       gigs: "Your next big moment.",
                       rehearsal: "Find your collective groove.",
@@ -320,8 +393,7 @@ export default function App() {
                 {
                   (
                     {
-                      overview:
-                        "A little Glasgow grit. A lot of Brazilian soul. Let’s make some noise.",
+                      overview: "Build a band. Make some noise.",
                       band: "Meet the personalities behind the percussion. Every player makes a difference.",
                       gigs: "From a rainy parade to a roaring festival crowd. Build your season.",
                       rehearsal:
@@ -396,311 +468,319 @@ export default function App() {
             </div>
           )}
           {page === "overview" && (
-            <HomeActions
-              game={game}
-              onNavigate={go}
-              onAdvance={advance}
-              onHelp={() => setModal("help")}
-            />
-          )}
-          <div className="stats-grid">
-            {[
-              {
-                label: "Band balance",
-                value: money(game.bank),
-                caption: "The keep-us-going fund",
-                icon: Wallet,
-                color: "purple",
-                detail: "In the bank",
-              },
-              {
-                label: "Our people",
-                value: String(game.members.length),
-                caption: `${game.members.filter((m) => m.status === "active").length} ready to make some noise`,
-                icon: Users,
-                color: "blue",
-                detail: "Band members",
-              },
-              {
-                label: "Reputation",
-                value: `${game.reputation}`,
-                caption:
-                  game.reputation >= 60
-                    ? "Word is getting around"
-                    : "Making a name for ourselves",
-                icon: Star,
-                color: "orange",
-                detail: "/ 100",
-              },
-              {
-                label: "Band spirit",
-                value: `${game.morale}%`,
-                caption:
-                  game.morale >= 65
-                    ? "Good vibes in the group chat"
-                    : "Time for a little encouragement",
-                icon: Heart,
-                color: "pink",
-                detail: game.morale >= 65 ? "Feeling good" : "Needs some love",
-              },
-            ].map((s) => (
-              <div className="stat-card" key={s.label}>
-                <div className="stat-top">
-                  <span>{s.label}</span>
-                  <span className={cx("stat-icon", s.color)}>
-                    <s.icon size={17} />
+            <>
+              <div className="hq-resource-bar" aria-label="Band resources">
+                <div>
+                  <Wallet aria-hidden="true" />
+                  <span>
+                    <small>Band balance</small>
+                    <strong>{money(game.bank)}</strong>
                   </span>
                 </div>
-                <div className="stat-value">
-                  {s.value}
-                  <small>{s.detail}</small>
+                <div>
+                  <Users aria-hidden="true" />
+                  <span>
+                    <small>Our people</small>
+                    <strong>
+                      {game.members.length}
+                      <em> players</em>
+                    </strong>
+                  </span>
                 </div>
-                <div className="stat-caption">
-                  {s.label === "Reputation" ? (
-                    <TrendingUp size={13} />
-                  ) : (
-                    <span className="tiny-dot" />
-                  )}
-                  {s.caption}
+                <div>
+                  <Heart aria-hidden="true" />
+                  <span>
+                    <small>Band spirit</small>
+                    <strong>{game.morale}%</strong>
+                  </span>
                 </div>
-              </div>
-            ))}
-          </div>
-          {page === "overview" && (
-            <>
-              <div className="overview-grid">
-                <section className="panel gig-hero">
-                  <div className="panel-head">
-                    <div className="section-title">
-                      <span className="live-dot" /> NEXT IN THE DIARY
-                    </div>
-                    <Tag tone="purple">{next?.type || "Rehearsal"}</Tag>
-                  </div>
-                  <div className="stage-wrap">
-                    <GigStage
-                      energy={game.morale}
-                      playing={!liveGig}
-                      mode={next ? "festival" : "rehearsal"}
-                    />
-                    <div className="stage-weather">
-                      ☀ <span>18° · Good vibes forecast</span>
-                    </div>
-                    <span className="stage-sticker">
-                      BRING THE
-                      <br />
-                      <b>NOISE!</b>
-                      <Sparkles size={20} />
-                    </span>
-                  </div>
-                  <div className="hero-details">
-                    <div>
-                      <div className="eyebrow purple-text">
-                        {next
-                          ? `WEEK ${next.week} · ${next.day.toUpperCase()}`
-                          : "THE REHEARSAL ROOM"}
-                      </div>
-                      <h2>{next?.name || "A little room. A big sound."}</h2>
-                      <p>
-                        <MapPin size={14} />
-                        {next?.location || "Glasgow, Scotland"}
-                        <span>•</span>
-                        {next
-                          ? `${next.capacity.toLocaleString()} crowd capacity`
-                          : "Your people, your rhythm"}
-                      </p>
-                    </div>
-                    {next && (
-                      <div className="gig-fee">
-                        <small>GIG FEE</small>
-                        <strong>{money(next.fee)}</strong>
-                      </div>
-                    )}
-                  </div>
-                  <div className="hero-footer">
-                    <div className="avatar-stack">
-                      {game.members.slice(0, 5).map((m) => (
-                        <Avatar key={m.id} member={m} />
-                      ))}
-                      <span>+{Math.max(0, game.members.length - 5)}</span>
-                    </div>
-                    <div className="ready-copy">
-                      <strong>
-                        {next
-                          ? `${getReadiness(game, next).expected} expected to play`
-                          : "Your band is waiting"}
-                      </strong>
-                      <small>
-                        {next
-                          ? `${Math.round(getReadiness(game, next).confidence)}% lineup confidence`
-                          : "Let’s build something special"}
-                      </small>
-                    </div>
-                    <button
-                      className="button primary"
-                      disabled={!!game.gameOver}
-                      onClick={() => {
-                        if (next?.booked && next.week <= game.week)
-                          startGig(next);
-                        else go("gigs");
-                      }}
-                    >
-                      {next?.booked && next.week <= game.week
-                        ? isPlanning(game)
-                          ? "Finish turn & play"
-                          : "Enter gig day"
-                        : "View gig calendar"}
-                      <ArrowRight size={16} />
-                    </button>
-                  </div>
-                </section>
-                <div className="overview-right">
-                  <section className="panel band-pulse">
-                    <div className="panel-head">
-                      <h3>In the pocket</h3>
-                      <AudioLines size={20} />
-                    </div>
-                    <p className="panel-subtitle">
-                      Your band’s pulse, at a glance.
-                    </p>
-                    <div className="pulse-row">
-                      <span>Musicianship</span>
-                      <strong>
-                        {averageSkill}
-                        <small> / 100</small>
-                      </strong>
-                      <Meter value={averageSkill} />
-                    </div>
-                    <div className="pulse-row">
-                      <span>Energy in the tank</span>
-                      <strong>
-                        {averageEnergy}
-                        <small> / 100</small>
-                      </strong>
-                      <Meter value={averageEnergy} color="lime" />
-                    </div>
-                    <div className="pulse-row">
-                      <span>Community following</span>
-                      <strong>
-                        {game.fans.toLocaleString()}
-                        <small> fans</small>
-                      </strong>
-                      <div className="mini-wave" aria-hidden="true">
-                        {[
-                          13, 19, 15, 25, 20, 29, 24, 37, 29, 40, 37, 49, 43,
-                          55, 49, 59, 54, 66, 62, 76, 65, 84, 73, 94,
-                        ].map((v, i) => (
-                          <i
-                            key={i}
-                            style={{
-                              height: `${Math.min(100, v * (0.5 + game.reputation / 100))}%`,
-                            }}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                    <div className="pulse-tip">
-                      <Sparkles size={17} />
-                      <span>
-                        {averageEnergy < 55
-                          ? "Energy is low. Fatigue affects performance and attendance."
-                          : "A tight groove and happy people. That’s where the good stuff starts."}
-                      </span>
-                    </div>
-                  </section>
-                  <section className="rehearsal-promo">
-                    <span className="promo-note">
-                      <Music2 size={54} />
-                    </span>
-                    <Tag>MAKE IT CLICK</Tag>
-                    <h3>
-                      One band.
-                      <br />A whole lot of rhythm.
-                    </h3>
-                    <p>Groove, showmanship, or a week to recover.</p>
-                    <button onClick={() => go("rehearsal")}>
-                      View rehearsal room <ArrowRight size={16} />
-                    </button>
-                  </section>
+                <div className="hq-reputation">
+                  <Star aria-hidden="true" />
+                  <span>
+                    <small>Reputation</small>
+                    <strong>
+                      {game.reputation}
+                      <em> / 100</em>
+                    </strong>
+                  </span>
                 </div>
               </div>
-              <div className="bottom-grid">
-                <section className="panel opportunities">
-                  <div className="panel-head">
-                    <h3>
-                      Good things on the horizon{" "}
-                      <span className="count">
-                        {game.gigs.filter((g) => !g.booked).length}
-                      </span>
-                    </h3>
-                    <button className="text-button" onClick={() => go("gigs")}>
-                      All gigs <ArrowRight size={14} />
-                    </button>
-                  </div>
-                  {game.gigs
-                    .filter((g) => !g.booked)
-                    .slice(0, 3)
-                    .map((gig, index) => (
-                      <button
-                        key={gig.id}
-                        className="opportunity-row"
-                        onClick={() => go("gigs")}
-                      >
-                        <span className={cx("event-art", `art-${index}`)}>
-                          {index === 0 ? (
-                            <Flag />
-                          ) : index === 1 ? (
-                            <Music2 />
-                          ) : (
-                            <Sparkles />
-                          )}
-                        </span>
-                        <span className="opportunity-info">
-                          <strong>{gig.name}</strong>
-                          <small>
-                            {gig.location} · Week {gig.week}
-                          </small>
-                        </span>
-                        <span className="opportunity-price">
-                          {money(gig.fee)}
-                          <small>{gig.type}</small>
-                        </span>
-                        <ChevronRight size={17} />
-                      </button>
-                    ))}
-                  {!game.gigs.some((g) => !g.booked) && (
-                    <Empty>
-                      All booked up. Next week brings fresh opportunities.
-                    </Empty>
-                  )}
-                </section>
-                <section className="panel journal-preview">
-                  <div className="panel-head">
-                    <h3>Heard in the group chat</h3>
-                    <button className="text-button" onClick={() => go("news")}>
-                      See all <ArrowRight size={14} />
-                    </button>
-                  </div>
-                  {game.events.slice(0, 3).map((event, i) => (
-                    <div className="journal-snippet" key={event.id}>
-                      <span className={cx("journal-icon", event.type)}>
-                        {i === 0 ? (
-                          <Megaphone size={17} />
-                        ) : event.type === "bad" ? (
-                          <Activity size={17} />
-                        ) : (
-                          <Music2 size={17} />
-                        )}
-                      </span>
-                      <div>
-                        <strong>{event.title}</strong>
-                        <p>{event.text}</p>
-                        <small>WEEK {event.week}</small>
-                      </div>
-                    </div>
-                  ))}
-                </section>
-              </div>
+              <HomeActions
+                game={game}
+                onNavigate={go}
+                onAdvance={advance}
+                onHelp={() => setModal("help")}
+                onRehearsal={(focus) =>
+                  act((state) => setRehearsal(state, focus))
+                }
+                onRunRehearsal={() =>
+                  act(
+                    rehearse,
+                    "Session complete. Check the band’s refreshed stats.",
+                  )
+                }
+              />
             </>
+          )}
+          {page !== "overview" && resourceCards}
+          {page === "overview" && (
+            <details
+              className="band-report"
+              open={reportOpen}
+              onToggle={(event) => setReportOpen(event.currentTarget.open)}
+            >
+              <summary>
+                <Activity size={17} /> Band report{" "}
+                <span>Readiness, diary & latest news</span>
+                <ChevronRight size={17} />
+              </summary>
+              {reportOpen && (
+                <>
+                  {resourceCards}
+                  <div className="overview-grid">
+                    <section className="panel gig-hero">
+                      <div className="panel-head">
+                        <div className="section-title">
+                          <span className="live-dot" /> NEXT IN THE DIARY
+                        </div>
+                        <Tag tone="purple">{next?.type || "Rehearsal"}</Tag>
+                      </div>
+                      <div className="stage-wrap">
+                        <GigStage
+                          members={game.members.filter(
+                            (member) => member.status === "active",
+                          )}
+                          energy={game.morale}
+                          playing={!liveGig}
+                          mode={next ? "festival" : "rehearsal"}
+                        />
+                        <div className="stage-weather">
+                          ☀ <span>18° · Good vibes forecast</span>
+                        </div>
+                        <span className="stage-sticker">
+                          BRING THE
+                          <br />
+                          <b>NOISE!</b>
+                          <Sparkles size={20} />
+                        </span>
+                      </div>
+                      <div className="hero-details">
+                        <div>
+                          <div className="eyebrow purple-text">
+                            {next
+                              ? `WEEK ${next.week} · ${next.day.toUpperCase()}`
+                              : "THE REHEARSAL ROOM"}
+                          </div>
+                          <h2>{next?.name || "A little room. A big sound."}</h2>
+                          <p>
+                            <MapPin size={14} />
+                            {next?.location || "Glasgow, Scotland"}
+                            <span>•</span>
+                            {next
+                              ? `${next.capacity.toLocaleString()} crowd capacity`
+                              : "Your people, your rhythm"}
+                          </p>
+                        </div>
+                        {next && (
+                          <div className="gig-fee">
+                            <small>GIG FEE</small>
+                            <strong>{money(next.fee)}</strong>
+                          </div>
+                        )}
+                      </div>
+                      <div className="hero-footer">
+                        <div className="avatar-stack">
+                          {game.members.slice(0, 5).map((m) => (
+                            <Avatar key={m.id} member={m} />
+                          ))}
+                          <span>+{Math.max(0, game.members.length - 5)}</span>
+                        </div>
+                        <div className="ready-copy">
+                          <strong>
+                            {next
+                              ? `${getReadiness(game, next).expected} expected to play`
+                              : "Your band is waiting"}
+                          </strong>
+                          <small>
+                            {next
+                              ? `${Math.round(getReadiness(game, next).confidence)}% lineup confidence`
+                              : "Let’s build something special"}
+                          </small>
+                        </div>
+                        <button
+                          className="button primary"
+                          disabled={!!game.gameOver}
+                          onClick={() => {
+                            if (next?.booked && next.week <= game.week)
+                              startGig(next);
+                            else go("gigs");
+                          }}
+                        >
+                          {next?.booked && next.week <= game.week
+                            ? isPlanning(game)
+                              ? "Finish turn & play"
+                              : "Enter gig day"
+                            : "View gig calendar"}
+                          <ArrowRight size={16} />
+                        </button>
+                      </div>
+                    </section>
+                    <div className="overview-right">
+                      <section className="panel band-pulse">
+                        <div className="panel-head">
+                          <h3>In the pocket</h3>
+                          <AudioLines size={20} />
+                        </div>
+                        <p className="panel-subtitle">
+                          Your band’s pulse, at a glance.
+                        </p>
+                        <div className="pulse-row">
+                          <span>Musicianship</span>
+                          <strong>
+                            {averageSkill}
+                            <small> / 100</small>
+                          </strong>
+                          <Meter value={averageSkill} />
+                        </div>
+                        <div className="pulse-row">
+                          <span>Energy in the tank</span>
+                          <strong>
+                            {averageEnergy}
+                            <small> / 100</small>
+                          </strong>
+                          <Meter value={averageEnergy} color="lime" />
+                        </div>
+                        <div className="pulse-row">
+                          <span>Community following</span>
+                          <strong>
+                            {game.fans.toLocaleString()}
+                            <small> fans</small>
+                          </strong>
+                          <div className="mini-wave" aria-hidden="true">
+                            {[
+                              13, 19, 15, 25, 20, 29, 24, 37, 29, 40, 37, 49,
+                              43, 55, 49, 59, 54, 66, 62, 76, 65, 84, 73, 94,
+                            ].map((v, i) => (
+                              <i
+                                key={i}
+                                style={{
+                                  height: `${Math.min(100, v * (0.5 + game.reputation / 100))}%`,
+                                }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                        <div className="pulse-tip">
+                          <Sparkles size={17} />
+                          <span>
+                            {averageEnergy < 55
+                              ? "Energy is low. Fatigue affects performance and attendance."
+                              : "A tight groove and happy people. That’s where the good stuff starts."}
+                          </span>
+                        </div>
+                      </section>
+                      <section className="rehearsal-promo">
+                        <span className="promo-note">
+                          <Music2 size={54} />
+                        </span>
+                        <Tag>MAKE IT CLICK</Tag>
+                        <h3>
+                          One band.
+                          <br />A whole lot of rhythm.
+                        </h3>
+                        <p>Groove, showmanship, or a week to recover.</p>
+                        <button onClick={() => go("rehearsal")}>
+                          View rehearsal room <ArrowRight size={16} />
+                        </button>
+                      </section>
+                    </div>
+                  </div>
+                  <div className="bottom-grid">
+                    <section className="panel opportunities">
+                      <div className="panel-head">
+                        <h3>
+                          Good things on the horizon{" "}
+                          <span className="count">
+                            {game.gigs.filter((g) => !g.booked).length}
+                          </span>
+                        </h3>
+                        <button
+                          className="text-button"
+                          onClick={() => go("gigs")}
+                        >
+                          All gigs <ArrowRight size={14} />
+                        </button>
+                      </div>
+                      {game.gigs
+                        .filter((g) => !g.booked)
+                        .slice(0, 3)
+                        .map((gig, index) => (
+                          <button
+                            key={gig.id}
+                            className="opportunity-row"
+                            onClick={() => go("gigs")}
+                          >
+                            <span className={cx("event-art", `art-${index}`)}>
+                              {index === 0 ? (
+                                <Flag />
+                              ) : index === 1 ? (
+                                <Music2 />
+                              ) : (
+                                <Sparkles />
+                              )}
+                            </span>
+                            <span className="opportunity-info">
+                              <strong>{gig.name}</strong>
+                              <small>
+                                {gig.location} · Week {gig.week}
+                              </small>
+                            </span>
+                            <span className="opportunity-price">
+                              {money(gig.fee)}
+                              <small>{gig.type}</small>
+                            </span>
+                            <ChevronRight size={17} />
+                          </button>
+                        ))}
+                      {!game.gigs.some((g) => !g.booked) && (
+                        <Empty>
+                          All booked up. Next week brings fresh opportunities.
+                        </Empty>
+                      )}
+                    </section>
+                    <section className="panel journal-preview">
+                      <div className="panel-head">
+                        <h3>Heard in the group chat</h3>
+                        <button
+                          className="text-button"
+                          onClick={() => go("news")}
+                        >
+                          See all <ArrowRight size={14} />
+                        </button>
+                      </div>
+                      {game.events.slice(0, 3).map((event, i) => (
+                        <div className="journal-snippet" key={event.id}>
+                          <span className={cx("journal-icon", event.type)}>
+                            {i === 0 ? (
+                              <Megaphone size={17} />
+                            ) : event.type === "bad" ? (
+                              <Activity size={17} />
+                            ) : (
+                              <Music2 size={17} />
+                            )}
+                          </span>
+                          <div>
+                            <strong>{event.title}</strong>
+                            <p>{event.text}</p>
+                            <small>WEEK {event.week}</small>
+                          </div>
+                        </div>
+                      ))}
+                    </section>
+                  </div>
+                </>
+              )}
+            </details>
           )}
           {page === "band" && (
             <Band
@@ -740,6 +820,9 @@ export default function App() {
                 </div>
                 <div className="rehearsal-scene">
                   <GigStage
+                    members={game.members.filter(
+                      (member) => member.status === "active",
+                    )}
                     mode="rehearsal"
                     energy={game.morale}
                     playing={!liveGig}

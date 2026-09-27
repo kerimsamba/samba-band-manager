@@ -1,18 +1,23 @@
 import { memo, useId, type CSSProperties } from "react";
 import "./gig-stage.css";
+import type { Member } from "../game/engine";
 
 type GigStageProps = {
+  members: readonly Member[];
   energy?: number;
   playing?: boolean;
   mode?: "festival" | "rehearsal";
   progress?: number;
   compact?: boolean;
   spotlight?: string;
+  crowdReaction?: "quiet" | "clapping" | "cheering";
 };
 
 type Instrument =
   "surdo" | "caixa" | "repinique" | "tamborim" | "agogo" | "chocalho";
 type Musician = {
+  id?: string;
+  name?: string;
   x: number;
   y: number;
   scale: number;
@@ -24,7 +29,7 @@ type Musician = {
   accessory?: "glasses" | "earrings" | "beard";
 };
 
-const ink = "#2b2041";
+const ink = "#263429";
 const cream = "#fff2d4";
 const clamp = (value: number) =>
   Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
@@ -129,6 +134,49 @@ const musicians: Musician[] = [
     accessory: "earrings",
   },
 ];
+
+// Reuse the artwork, giving each member a stable appearance and their own instrument.
+function arrangeBand(members: readonly Member[]): Musician[] {
+  const people = members
+    .map((member) => {
+      const hash = Array.from(member.id).reduce(
+        (n, c) => (n * 31 + c.charCodeAt(0)) >>> 0,
+        0,
+      );
+      const instrument: Instrument = [
+        "Primeira",
+        "Segunda",
+        "Terceira",
+      ].includes(member.instrument)
+        ? "surdo"
+        : (member.instrument.toLowerCase() as Instrument);
+      return {
+        ...musicians[hash % musicians.length],
+        id: member.id,
+        name: member.name,
+        instrument,
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(b.instrument === "surdo") - Number(a.instrument === "surdo"),
+    );
+  // Two spacious rows for a normal band; extra rows and smaller figures as it grows.
+  const columns = Math.max(1, Math.ceil(Math.sqrt(people.length * 2)));
+  const rows = Math.ceil(people.length / columns);
+  const scale = Math.min(1.02, 7 / columns, 2.7 / Math.max(1, rows));
+  return people.map((person, index) => {
+    const row = Math.floor(index / columns);
+    const count = Math.min(columns, people.length - row * columns);
+    const spacing = Math.min(120, 640 / columns);
+    return {
+      ...person,
+      scale,
+      x: 450 + ((index % columns) - (count - 1) / 2) * spacing,
+      y: rows <= 1 ? 270 : 210 + row * (100 / (rows - 1)),
+    };
+  });
+}
 
 const audience = Array.from({ length: 31 }, (_, i) => ({
   x: 24 + ((i * 137) % 850),
@@ -447,6 +495,7 @@ function Performer({ person, index }: { person: Musician; index: number }) {
       <ellipse cy="128" rx="37" ry="8" fill="#1b1632" opacity=".24" />
       <g
         className="gig-performer"
+        data-member-id={person.id}
         data-instrument={person.instrument}
         data-row={person.y < 250 ? "back" : "front"}
         style={
@@ -456,6 +505,9 @@ function Performer({ person, index }: { person: Musician; index: number }) {
           } as CSSProperties
         }
       >
+        <title>
+          {person.name} · {person.instrument}
+        </title>
         <path
           d="M-15 75-18 113-25 125M15 75 18 113 25 125"
           stroke={ink}
@@ -684,23 +736,33 @@ function Audience({ active, power }: { active: boolean; power: number }) {
 }
 
 function GigStage({
+  members,
   energy = 65,
   playing = true,
   mode = "festival",
   progress = 0,
   compact = false,
   spotlight,
+  crowdReaction,
 }: GigStageProps) {
+  const performers = arrangeBand(members);
   const rawId = useId();
   const id = rawId.replace(/[^a-zA-Z0-9_-]/g, "");
   const power = clamp(energy) / 100;
   const festival = mode === "festival";
+  const crowdPower = crowdReaction
+    ? crowdReaction === "cheering"
+      ? 0.9
+      : crowdReaction === "clapping"
+        ? 0.55
+        : 0.2
+    : power;
   const reaction =
-    power >= 0.88
+    crowdPower >= 0.88
       ? "encore"
-      : power >= 0.7
+      : crowdPower >= 0.7
         ? "cheering"
-        : power >= 0.4
+        : crowdPower >= 0.4
           ? "clapping"
           : "listening";
   const crowdLabel =
@@ -714,7 +776,7 @@ function GigStage({
   const sceneStyle = {
     "--gig-energy": power,
     "--gig-beat": `${1.35 - power * 0.4}s`,
-    "--gig-spotlight": spotlight || "#d8f477",
+    "--gig-spotlight": spotlight || "#eed38e",
   } as CSSProperties;
   return (
     <div
@@ -734,25 +796,25 @@ function GigStage({
             : "Samba Social rehearsal stage"}
         </title>
         <desc id={`${id}-desc`}>
-          Nine illustrated musicians play surdos, caixa, repiniques, tamborims,
-          agogô bells and a chocalho, beneath glowing festival lights.{" "}
+          {performers.length} band members with their instruments beneath
+          glowing festival lights.{" "}
           {festival
             ? `${playing ? crowdLabel : "The crowd waits for the band"}.`
             : "The band practices together on an intimate wooden stage."}
         </desc>
         <defs>
           <linearGradient id={`${id}-sky`} x2="0" y2="1">
-            <stop stopColor="#9f88cd" />
-            <stop offset=".65" stopColor="#efd5da" />
-            <stop offset="1" stopColor="#ffdfb2" />
+            <stop stopColor="#435e55" />
+            <stop offset=".65" stopColor="#b8c9a0" />
+            <stop offset="1" stopColor="#efce92" />
           </linearGradient>
           <linearGradient id={`${id}-deck`} x2="0" y2="1">
-            <stop stopColor="#9d7294" />
-            <stop offset="1" stopColor="#54365f" />
+            <stop stopColor="#a08b60" />
+            <stop offset="1" stopColor="#655837" />
           </linearGradient>
           <linearGradient id={`${id}-front`} x2="0" y2="1">
-            <stop stopColor="#50305f" />
-            <stop offset="1" stopColor="#2d2146" />
+            <stop stopColor="#43513b" />
+            <stop offset="1" stopColor="#243629" />
           </linearGradient>
           <linearGradient id={`${id}-beam`} x2="0" y2="1">
             <stop stopColor="var(--gig-spotlight)" stopOpacity=".36" />
@@ -787,20 +849,29 @@ function GigStage({
         </g>
         <path
           d="M0 236Q90 151 210 226T435 220T671 220T900 187V351H0Z"
-          fill="#9d80b4"
+          fill="#78956d"
         />
         <path
           d="M0 280Q145 209 252 261T501 254T723 246T900 230V371H0Z"
-          fill="#79648f"
+          fill="#4f714f"
         />
-        <g fill="#57476f">
+        <g fill="#38563c">
           <path d="M0 325V275H27V245H35V239H50V245H59V275H75V309H98V287H113V271H121V287H138V327ZM770 329V291H785V255H796V232H804V256H819V282H843V262H860V293H880V269H900V350Z" />
           <path d="M0 343Q178 306 321 337T634 329T900 306V510H0Z" />
         </g>
         <path
           d="M0 437Q170 395 363 427T690 420T900 409V510H0Z"
-          fill="#443451"
+          fill="#293e2d"
         />
+        {festival && (
+          <image
+            className="gig-stage__park"
+            href="/art/gig-park.webp"
+            width="900"
+            height="510"
+            preserveAspectRatio="xMidYMid slice"
+          />
+        )}
         <g className="gig-bunting" stroke={ink} strokeWidth="2.3">
           <path d="M0 28Q450 141 900 28" fill="none" />
           {Array.from({ length: 17 }, (_, i) => {
@@ -824,13 +895,13 @@ function GigStage({
           <path
             d="M135 317V125Q450 60 765 125V317"
             fill="none"
-            stroke="#4b365e"
+            stroke="#334836"
             strokeWidth="9"
           />
           <path
             d="M143 317V131Q450 69 757 131V317"
             fill="none"
-            stroke="#ae91bf"
+            stroke="#a7b083"
             strokeWidth="2"
           />
           <path
@@ -854,7 +925,7 @@ function GigStage({
             x="450"
             y="151"
             textAnchor="middle"
-            fill="#563768"
+            fill="#344734"
             fontFamily="Outfit Variable, system-ui, sans-serif"
             fontSize="29"
             fontWeight="850"
@@ -863,7 +934,7 @@ function GigStage({
           >
             SAMBA SOCIAL
           </text>
-          <path d="M376 173H524L515 195H385Z" fill="#523467" strokeWidth="2" />
+          <path d="M376 173H524L515 195H385Z" fill="#36513a" strokeWidth="2" />
           <text
             x="450"
             y="188"
@@ -919,9 +990,9 @@ function GigStage({
             <path d="M130 337H772M107 369H795M86 396H816M280 308 252 415M450 308V415M620 308 648 415" />
           </g>
           <path d="M70 415H830V443H70Z" fill={`url(#${id}-front)`} />
-          <path d="M76 418H824" stroke="#ce97bb" strokeWidth="4" />
-          <path d="M323 443H577L590 455H310Z" fill="#926582" />
-          <path d="M310 455H590V464H310Z" fill="#352446" />
+          <path d="M76 418H824" stroke="#cfb271" strokeWidth="4" />
+          <path d="M323 443H577L590 455H310Z" fill="#89734e" />
+          <path d="M310 455H590V464H310Z" fill="#293e2d" />
           <g fill="#f7d093" stroke="none">
             {Array.from({ length: 19 }, (_, i) => (
               <circle key={i} cx={91 + i * 40} cy="432" r="2.8" />
@@ -959,8 +1030,8 @@ function GigStage({
           ))}
         </g>
         <g className="gig-performers">
-          {musicians.map((person, i) => (
-            <Performer key={person.x} person={person} index={i} />
+          {performers.map((person, i) => (
+            <Performer key={person.id} person={person} index={i} />
           ))}
         </g>
         <g className="gig-monitors" fill="#30273e" stroke={ink} strokeWidth="2">
@@ -997,7 +1068,7 @@ function GigStage({
           </g>
         </g>
         {festival ? (
-          <Audience active={playing} power={power} />
+          <Audience active={playing} power={crowdPower} />
         ) : (
           <g className="gig-rehearsal-props" stroke={ink} strokeWidth="2">
             <path d="M58 445H127V466H58Z" fill="#d8ac7d" />
@@ -1015,7 +1086,7 @@ function GigStage({
             <path d="M775 454Q787 452 782 461H773" fill="none" />
           </g>
         )}
-        {festival && power >= 0.7 && (
+        {festival && crowdPower >= 0.7 && (
           <g
             className="gig-cheer-marks"
             fill="none"
@@ -1027,7 +1098,7 @@ function GigStage({
             <path d="M105 420 100 412M116 417 116 407M127 420 132 412M769 423 764 415M780 420V410M791 423 796 415" />
           </g>
         )}
-        {festival && power >= 0.88 && (
+        {festival && crowdPower >= 0.88 && (
           <g className="gig-confetti" opacity={playing ? 1 : 0}>
             {Array.from({ length: 22 }, (_, i) => (
               <path

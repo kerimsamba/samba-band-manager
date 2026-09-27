@@ -775,6 +775,19 @@ export function assignAttendees(
   };
 }
 
+// Share the exact deterministic attendance draw with the stage preview.
+export function getGigAttendance(state: GameState, gig: Gig) {
+  let s = { ...state };
+  const attendees = s.members
+    .filter((m) => m.status === "active")
+    .filter((m) => {
+      let r: number;
+      [r, s] = int(s, 0, 999);
+      return r < attendanceChance(state, gig, m) * 1000;
+    });
+  return { attendees, state: s };
+}
+
 export function resolveGig(
   state: GameState,
   gigId: string,
@@ -804,14 +817,8 @@ export function resolveGig(
     (sum, n) => sum + (n || 0),
     0,
   );
-  let s = { ...state };
-  const attendees = s.members
-    .filter((m) => m.status === "active")
-    .filter((m) => {
-      let r: number;
-      [r, s] = int(s, 0, 999);
-      return r < attendanceChance(state, gig, m) * 1000;
-    });
+  const { attendees, state: attendanceState } = getGigAttendance(state, gig);
+  let s = attendanceState;
   const attendance = attendees.length;
   const assignment = assignAttendees(attendees, gig);
   const average = (key: "energy" | "skill" | "morale") =>

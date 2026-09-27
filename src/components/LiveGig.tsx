@@ -21,13 +21,14 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { GameState, Gig, GigResult } from "../game/engine";
-import { getReadiness } from "../game/engine";
+import { getGigAttendance } from "../game/engine";
 import { cx, money, SAVE_KEY } from "../game/format";
 import Dialog from "./Dialog";
 import GigStage from "./GigStage";
 import { Meter, Tag } from "./ui";
 import { useGigAudio } from "./useGigAudio";
 import Repertoire from "./Repertoire";
+import "./live-gig.css";
 import {
   assessSetlist,
   getBandAbility,
@@ -58,6 +59,13 @@ export default function LiveGig({
   onClose: () => void;
   onResolve: (choices: Choices) => GigResult;
 }) {
+  const [stageMembers] = useState(() => getGigAttendance(game, gig).attendees);
+  const startingEnergy = stageMembers.length
+    ? Math.round(
+        stageMembers.reduce((total, member) => total + member.energy, 0) /
+          stageMembers.length,
+      )
+    : 0;
   const draftKey = `${SAVE_KEY}_live`;
   const [draft] = useState(() => {
     try {
@@ -111,6 +119,7 @@ export default function LiveGig({
   const [error, setError] = useState("");
   const resolved = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null);
+  const setlistRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (running || result)
       stageRef.current?.scrollIntoView({ behavior: "instant", block: "start" });
@@ -280,304 +289,373 @@ export default function LiveGig({
   };
   return (
     <Dialog title={result ? "That’s a wrap!" : gig.name} onClose={onClose} wide>
-      <div className="live-meta">
-        <span>
-          <MapPin size={14} />
-          {gig.location}
-        </span>
-        <Tag tone="purple">
-          {result
-            ? "SHOW COMPLETE"
-            : !started
-              ? "SOUNDCHECK"
+      <div className={cx("live-gig", running && "live-gig--running")}>
+        <div className="live-meta">
+          <span>
+            <MapPin size={14} />
+            {gig.location}
+          </span>
+          <Tag tone="purple">
+            {result
+              ? "SHOW COMPLETE"
+              : !started
+                ? "SOUNDCHECK"
+                : running
+                  ? "LIVE ON STAGE"
+                  : decisionPending
+                    ? "YOUR CALL, MAESTRO"
+                    : "PAUSED"}
+          </Tag>
+        </div>
+        <div className="live-resources" aria-label="Band status">
+          <div>
+            <Users size={17} aria-hidden="true" />
+            <strong>{stageMembers.length}</strong>
+            <span>Players</span>
+          </div>
+          <div>
+            <Heart size={17} aria-hidden="true" />
+            <strong>
+              {Math.round(game.morale)}
+              <small>%</small>
+            </strong>
+            <span>Band spirit</span>
+          </div>
+          <div>
+            <Zap size={17} aria-hidden="true" />
+            <strong>
+              {startingEnergy}
+              <small>%</small>
+            </strong>
+            <span>Start energy</span>
+          </div>
+        </div>
+        <div className="live-stage" ref={stageRef}>
+          <GigStage
+            members={stageMembers}
+            energy={result ? result.score : energy}
+            playing={running || !!result}
+            progress={Math.floor(progress / 5) * 5}
+            crowdReaction={result?.crowdReaction}
+          />
+          <div className="live-overlay-badge">
+            <span className={cx("live-dot", running && "red")} />
+            {result
+              ? result.outcome.toUpperCase()
               : running
-                ? "LIVE ON STAGE"
+                ? "LIVE"
                 : decisionPending
-                  ? "YOUR CALL, MAESTRO"
-                  : "PAUSED"}
-        </Tag>
-      </div>
-      <div className="live-stage" ref={stageRef}>
-        <GigStage
-          energy={result ? result.score : energy}
-          playing={running || !!result}
-          progress={Math.floor(progress / 5) * 5}
-        />
-        <div className="live-overlay-badge">
-          <span className={cx("live-dot", running && "red")} />
-          {result
-            ? result.outcome.toUpperCase()
-            : running
-              ? "LIVE"
-              : "BACKSTAGE"}
+                  ? "YOUR CALL"
+                  : started
+                    ? "PAUSED"
+                    : "BACKSTAGE"}
+          </div>
+          {result && (
+            <div className="result-score">
+              <strong>{result.score}</strong>
+              <span>SHOW RATING</span>
+            </div>
+          )}
         </div>
-        {result && (
-          <div className="result-score">
-            <strong>{result.score}</strong>
-            <span>SHOW RATING</span>
-          </div>
-        )}
-      </div>
-      {result ? (
-        <div className="show-results">
-          <h2>
-            {result.success
-              ? "You brought people together."
-              : "Every show teaches you something."}
-          </h2>
-          <p>
-            {result.outcome} · {result.attendance} players took the stage
-          </p>
-          <div className="result-stats">
-            <div>
-              <Wallet />
-              <strong>{money(result.pay - result.cost)}</strong>
-              <small>Net gig income</small>
-            </div>
-            <div>
-              <Star />
-              <strong>
-                {result.repDelta >= 0 ? "+" : ""}
-                {result.repDelta}
-              </strong>
-              <small>Reputation</small>
-            </div>
-            <div>
-              <Heart />
-              <strong>
-                {result.fansDelta >= 0 ? "+" : ""}
-                {result.fansDelta}
-              </strong>
-              <small>New fans</small>
-            </div>
-          </div>
-          <div className="audience-reaction" role="status">
-            <Hand size={18} />
-            {result.crowdReaction === "cheering"
-              ? "Applause and cheers from the crowd"
-              : result.crowdReaction === "clapping"
-                ? "The audience gives you a warm round of applause"
-                : "A few polite claps; the crowd stays quiet"}
-          </div>
-          {result.moraleDelta !== undefined && (
-            <p className="small">
-              Band morale {result.moraleDelta >= 0 ? "+" : ""}
-              {result.moraleDelta} · Arrangement difficulty{" "}
-              {result.repertoireDifficulty} · Playing ability{" "}
-              {result.bandAbility}
+        {result ? (
+          <div className="show-results">
+            <h2>
+              {result.success
+                ? "You brought people together."
+                : "Every show teaches you something."}
+            </h2>
+            <p>
+              {result.outcome} · {result.attendance} players took the stage
             </p>
-          )}
-          <div className="highlights">
-            {result.highlights.map((h, i) => (
-              <p key={i}>
-                <Sparkles size={15} />
-                {h}
+            <div className="result-stats">
+              <div>
+                <Wallet />
+                <strong>{money(result.pay - result.cost)}</strong>
+                <small>Net gig income</small>
+              </div>
+              <div>
+                <Star />
+                <strong>
+                  {result.repDelta >= 0 ? "+" : ""}
+                  {result.repDelta}
+                </strong>
+                <small>Reputation</small>
+              </div>
+              <div>
+                <Heart />
+                <strong>
+                  {result.fansDelta >= 0 ? "+" : ""}
+                  {result.fansDelta}
+                </strong>
+                <small>New fans</small>
+              </div>
+            </div>
+            <div className="audience-reaction" role="status">
+              <Hand size={18} />
+              {result.crowdReaction === "cheering"
+                ? "Applause and cheers from the crowd"
+                : result.crowdReaction === "clapping"
+                  ? "The audience gives you a warm round of applause"
+                  : "A few polite claps; the crowd stays quiet"}
+            </div>
+            {result.moraleDelta !== undefined && (
+              <p className="small">
+                Band morale {result.moraleDelta >= 0 ? "+" : ""}
+                {result.moraleDelta} · Arrangement difficulty{" "}
+                {result.repertoireDifficulty} · Playing ability{" "}
+                {result.bandAbility}
               </p>
-            ))}
-          </div>
-          <button className="button primary full" onClick={onClose}>
-            Back to week events <ArrowRight size={17} />
-          </button>
-        </div>
-      ) : (
-        <>
-          {!started && (
-            <Repertoire
-              week={game.week}
-              members={game.members}
-              selected={choices.setlist}
-              onChange={(setlist) => setChoices((c) => ({ ...c, setlist }))}
-            />
-          )}
-          <div className="now-playing">
-            <Disc3 size={25} />
-            <div>
-              <strong>
-                {started
-                  ? (currentTune?.band ?? "Choose your setlist")
-                  : "Ready in the record box"}
-              </strong>
-              <small>
-                {started
-                  ? `${currentTune?.title ?? ""} · ${audioStatus === "error" ? "Clip unavailable · synthetic preview" : !currentTune?.audioSrc ? "Synthetic preview" : audioStatus === "loading" ? "Loading clip" : running ? "Audio clip" : "Audio clip · paused"}`
-                  : choices.setlist
-                      .map((id) => TUNES.find((t) => t.id === id)?.band)
-                      .join(" → ")}
-              </small>
-            </div>
-            <span className="clip-duration">
-              {Math.floor(elapsed)} / {duration}s
-            </span>
-          </div>
-          <div className="live-transport">
-            <button
-              className="icon-button"
-              aria-label={
-                sound ? "Mute samba percussion" : "Enable samba percussion"
-              }
-              onClick={() => {
-                if (!sound) void unlockAudio();
-                setSound(!sound);
-              }}
-              disabled={!supported}
-            >
-              {sound ? <Volume2 size={19} /> : <VolumeX size={19} />}
-            </button>
-            <span className="sound-label">
-              {sound ? "Sound on" : "Sound off"}
-            </span>
-            <div className="live-timeline">
-              <Meter value={progress} />
-              <span>
-                OPENING GROOVE <b>THE BREAKDOWN</b> GRAND FINALE
-              </span>
-            </div>
-            {started && (
-              <button
-                className="icon-button"
-                aria-label={running ? "Pause show" : "Resume show"}
-                onClick={() => {
-                  if (!running && sound) void unlockAudio();
-                  setRunning((v) => !v);
-                }}
-                disabled={!running && choiceMode !== null}
-              >
-                {running ? <Pause size={18} /> : <Play size={18} />}
-              </button>
             )}
-          </div>
-          <div className="audience-controls">
-            <span>
-              Applause follows the show rating{!sound && " · sound is off"}
-            </span>
-            <label>
-              <input
-                type="checkbox"
-                checked={cheeringEnabled}
-                onChange={(e) => setCheeringEnabled(e.target.checked)}
-              />
-              Cheering audio
-            </label>
-          </div>
-          {!started || (!running && choiceMode) ? (
-            <div className="conducting">
-              <div className="conducting-heading">
-                <span className="eyebrow purple-text">
-                  {!started
-                    ? "01 / SET THE FEEL"
-                    : checkpoint === 1
-                      ? "02 / READ THE ROOM"
-                      : "03 / MAKE IT MEMORABLE"}
-                </span>
-                <h3>
-                  {!started
-                    ? "How are we playing this?"
-                    : checkpoint === 1
-                      ? "The groove is rolling. What’s your call?"
-                      : "They’re with you. How do you finish?"}
-                </h3>
-                <p>
-                  {!started
-                    ? `${getReadiness(game, gig).expected} players expected. ${Math.round(getReadiness(game, gig).confidence)}% lineup confidence. Pick an approach that fits your band.`
-                    : "Your decision changes the performance, energy cost, and crowd response."}
+            <div className="highlights">
+              {result.highlights.map((h, i) => (
+                <p key={i}>
+                  <Sparkles size={15} />
+                  {h}
                 </p>
-              </div>
-              <div className="decision-grid">
-                {decisionSets[choiceMode || "approach"].map((option) => (
-                  <button
-                    aria-pressed={
-                      choices[choiceMode || "approach"] === option.id
-                    }
-                    className={cx(
-                      "decision-card",
-                      choices[choiceMode || "approach"] === option.id &&
-                        "selected",
-                    )}
-                    key={option.id}
-                    onClick={() =>
-                      setChoices((c) => ({
-                        ...c,
-                        [choiceMode || "approach"]: option.id,
-                      }))
-                    }
-                  >
-                    <option.icon size={23} />
-                    <strong>{option.title}</strong>
-                    <small>{option.text}</small>
-                    {choices[choiceMode || "approach"] === option.id && (
-                      <span className="decision-check">
-                        <Check size={12} />
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-              <button
-                className="button primary full"
-                disabled={choices.setlist.length < MIN_SETLIST}
-                onClick={() => {
-                  if (sound) void unlockAudio();
-                  setStarted(true);
-                  setDecisionPending(false);
-                  setRunning(true);
-                }}
-              >
-                <Play size={16} />
-                {!started
-                  ? "Take the stage"
-                  : checkpoint === 1
-                    ? "Cue the band"
-                    : "Bring it home"}
-              </button>
+              ))}
             </div>
-          ) : (
-            <div className="performance-commentary">
-              <span className="equalizer">
-                <i />
-                <i />
-                <i />
-                <i />
-              </span>
+            <button className="button primary full" onClick={onClose}>
+              Back to week events <ArrowRight size={17} />
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="now-playing">
+              <Disc3 size={25} />
               <div>
                 <strong>
-                  {progress < 32
-                    ? "The surdos kick in. Heads start nodding."
-                    : progress < 66
-                      ? choices.cue === "solo"
-                        ? "A solo rises over the rhythm. The band gives it space."
-                        : choices.cue === "crowd"
-                          ? "Your call. Their response. The whole park finds the beat."
-                          : "The rhythm section locks in. One band, one heartbeat."
-                      : choices.finale === "encore"
-                        ? "One more tune. Every last drop of energy."
-                        : "Eyes on the leader. One final break. Make it count."}
+                  {started
+                    ? (currentTune?.band ?? "Choose your setlist")
+                    : "Ready in the record box"}
                 </strong>
-                <p>
-                  {running
-                    ? "Watch the show. Your next conducting moment is coming up."
-                    : "The show is paused. Resume when you’re ready."}
-                </p>
+                <small>
+                  {started
+                    ? `${currentTune?.title ?? ""} · ${audioStatus === "error" ? "Clip unavailable · synthetic preview" : !currentTune?.audioSrc ? "Synthetic preview" : audioStatus === "loading" ? "Loading clip" : running ? "Audio clip" : "Audio clip · paused"}`
+                    : choices.setlist
+                        .map((id) => TUNES.find((t) => t.id === id)?.band)
+                        .join(" → ")}
+                </small>
               </div>
+              {started ? (
+                <span className="clip-duration">
+                  {Math.floor(elapsed)} / {duration}s
+                </span>
+              ) : (
+                <button
+                  className="live-setlist-link"
+                  onClick={() =>
+                    setlistRef.current?.scrollIntoView({
+                      block: "start",
+                      behavior: "instant",
+                    })
+                  }
+                >
+                  Edit setlist <ChevronRight size={14} />
+                </button>
+              )}
             </div>
-          )}
-          <div className="live-bottom">
-            <small>
-              Close to pause; reopen gig day to resume. Decisions affect the
-              final result.
-            </small>
-            {started && (
-              <button className="text-button" onClick={finish}>
-                Skip to result <ChevronRight size={14} />
+            <div
+              className="live-timeline"
+              aria-label={`Show progress: ${Math.round(progress)} percent`}
+            >
+              <Meter value={progress} />
+              <ol className="live-chapters">
+                {["Opening", "Breakdown", "Finale"].map((chapter, index) => (
+                  <li
+                    key={chapter}
+                    className={cx(
+                      checkpoint === index && "current",
+                      checkpoint > index && "complete",
+                    )}
+                    aria-current={checkpoint === index ? "step" : undefined}
+                  >
+                    <span>
+                      {checkpoint > index ? <Check size={10} /> : index + 1}
+                    </span>
+                    {chapter}
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className="live-transport">
+              <button
+                className="icon-button"
+                aria-label={
+                  sound ? "Mute samba percussion" : "Enable samba percussion"
+                }
+                onClick={() => {
+                  if (!sound) void unlockAudio();
+                  setSound(!sound);
+                }}
+                disabled={!supported}
+              >
+                {sound ? <Volume2 size={19} /> : <VolumeX size={19} />}
               </button>
+              <span className="sound-label">
+                {sound ? "Sound on" : "Sound off"}
+              </span>
+              {started && (
+                <button
+                  className="live-pause-button"
+                  aria-label={running ? "Pause show" : "Resume show"}
+                  onClick={() => {
+                    if (!running && sound) void unlockAudio();
+                    setRunning((v) => !v);
+                  }}
+                  disabled={!running && choiceMode !== null}
+                >
+                  {running ? <Pause size={18} /> : <Play size={18} />}
+                  {running ? "Pause" : "Resume"}
+                </button>
+              )}
+            </div>
+            {!started || (!running && choiceMode) ? (
+              <div className="conducting">
+                <div className="conducting-heading">
+                  <span className="eyebrow purple-text">
+                    {!started
+                      ? "01 / SET THE FEEL"
+                      : checkpoint === 1
+                        ? "02 / READ THE ROOM"
+                        : "03 / MAKE IT MEMORABLE"}
+                  </span>
+                  <h3>
+                    {!started
+                      ? "How are we playing this?"
+                      : checkpoint === 1
+                        ? "The groove is rolling. What’s your call?"
+                        : "One last call. How do you finish?"}
+                  </h3>
+                  <p>
+                    {!started
+                      ? `${stageMembers.length} players ready. Choose the band’s opening approach.`
+                      : "Your decision changes the performance, energy cost, and crowd response."}
+                  </p>
+                </div>
+                <div
+                  className="decision-grid"
+                  role="group"
+                  aria-label="Conducting choices"
+                >
+                  {decisionSets[choiceMode || "approach"].map((option) => (
+                    <button
+                      aria-pressed={
+                        choices[choiceMode || "approach"] === option.id
+                      }
+                      className={cx(
+                        "decision-card",
+                        choices[choiceMode || "approach"] === option.id &&
+                          "selected",
+                      )}
+                      key={option.id}
+                      onClick={() =>
+                        setChoices((c) => ({
+                          ...c,
+                          [choiceMode || "approach"]: option.id,
+                        }))
+                      }
+                    >
+                      <option.icon size={23} />
+                      <strong>{option.title}</strong>
+                      <small>{option.text}</small>
+                      {choices[choiceMode || "approach"] === option.id && (
+                        <span className="decision-check">
+                          <Check size={12} />
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  className="button primary full"
+                  disabled={choices.setlist.length < MIN_SETLIST}
+                  onClick={() => {
+                    if (sound) void unlockAudio();
+                    setStarted(true);
+                    setDecisionPending(false);
+                    setRunning(true);
+                  }}
+                >
+                  <Play size={16} />
+                  {!started
+                    ? "Take the stage"
+                    : checkpoint === 1
+                      ? "Cue the band"
+                      : "Bring it home"}
+                </button>
+              </div>
+            ) : (
+              <div className="performance-commentary">
+                <span className="equalizer" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <div>
+                  <strong>
+                    {progress < 32
+                      ? "The surdos kick in. Heads start nodding."
+                      : progress < 66
+                        ? choices.cue === "solo"
+                          ? "A solo rises over the rhythm. The band gives it space."
+                          : choices.cue === "crowd"
+                            ? "Your call. Their response. The whole park finds the beat."
+                            : "The rhythm section locks in. One band, one heartbeat."
+                        : choices.finale === "encore"
+                          ? "One more tune. Every last drop of energy."
+                          : "Eyes on the leader. One final break. Make it count."}
+                  </strong>
+                  <p>
+                    {running
+                      ? "Watch the show. Your next conducting moment is coming up."
+                      : "The show is paused. Resume when you’re ready."}
+                  </p>
+                </div>
+              </div>
             )}
-          </div>
-          {error && (
-            <p role="alert" className="error-text">
-              {error}
-            </p>
-          )}
-        </>
-      )}
+            {!started && (
+              <div className="live-setlist" ref={setlistRef}>
+                <Repertoire
+                  week={game.week}
+                  members={game.members}
+                  selected={choices.setlist}
+                  onChange={(setlist) => setChoices((c) => ({ ...c, setlist }))}
+                />
+              </div>
+            )}
+            <div className="audience-controls">
+              <span>
+                Applause follows the show rating{!sound && " · sound is off"}
+              </span>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={cheeringEnabled}
+                  onChange={(e) => setCheeringEnabled(e.target.checked)}
+                />
+                Cheering audio
+              </label>
+            </div>
+            <div className="live-bottom">
+              <small>
+                Close to pause; reopen gig day to resume. Decisions affect the
+                final result.
+              </small>
+              {started && (
+                <button className="text-button" onClick={finish}>
+                  Skip to result <ChevronRight size={14} />
+                </button>
+              )}
+            </div>
+            {error && (
+              <p role="alert" className="error-text">
+                {error}
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </Dialog>
   );
 }

@@ -7,17 +7,15 @@ const firstRosterMember = (page: import("@playwright/test").Page) =>
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Big rhythms. Beautiful chaos." }),
+    page.getByRole("heading", { name: "Your band HQ" }),
   ).toBeVisible();
 });
 
-test("shows the default clubhouse hero and launches the due gig", async ({
-  page,
-}) => {
+test("shows the band HQ and launches the due gig", async ({ page }) => {
   await expect(page.getByText("WEEK 01")).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Kelvingrove Community Social" }),
-  ).toBeVisible();
+  await expect(page.locator(".home-actions")).toContainText(
+    "Kelvingrove Community Social",
+  );
   await expect(
     page.getByRole("button", { name: "Finish weekly turn" }),
   ).toBeVisible();
@@ -36,9 +34,9 @@ test("plays the gig, skips once, and persists one reward through reload", async 
   page,
 }) => {
   const balance = page
-    .locator(".stat-card")
+    .locator(".hq-resource-bar > div")
     .filter({ hasText: "Band balance" })
-    .locator(".stat-value");
+    .locator("strong");
   const before = await balance.textContent();
 
   await page.getByRole("button", { name: "Finish weekly turn" }).click();
@@ -51,9 +49,9 @@ test("plays the gig, skips once, and persists one reward through reload", async 
   await page
     .getByRole("button", { name: "Cue the band" })
     .click({ timeout: 12_000 });
-  await expect(
-    page.getByText("They’re with you. How do you finish?"),
-  ).toBeVisible({ timeout: 12_000 });
+  await expect(page.getByText("One last call. How do you finish?")).toBeVisible(
+    { timeout: 12_000 },
+  );
   await page.getByRole("button", { name: "Stick the landing" }).click();
   await page
     .getByRole("button", { name: "Bring it home" })
@@ -68,7 +66,9 @@ test("plays the gig, skips once, and persists one reward through reload", async 
   expect(after).not.toBe(before);
 
   await page.getByRole("button", { name: "Back to week events" }).click();
-  await expect(page.locator(".gig-hero")).not.toContainText("Christmas busk");
+  await expect(page.locator(".home-actions")).not.toContainText(
+    "Christmas busk",
+  );
   await page.getByRole("button", { name: "Gigs & calendar" }).click();
   await expect(page.locator(".gig-history .history-row")).toHaveCount(1);
   await page.reload();
@@ -81,7 +81,7 @@ test("plays the gig, skips once, and persists one reward through reload", async 
       .locator(".stat-card")
       .filter({ hasText: "Band balance" })
       .locator(".stat-value"),
-  ).toHaveText(after || "");
+  ).toContainText(after || "");
 });
 
 test("books and releases a future diary event", async ({ page }) => {
@@ -258,6 +258,7 @@ test("pauses between cues and resumes the unfinished show after closing", async 
 test("the animated performers stay distributed across the stage", async ({
   page,
 }) => {
+  await page.locator(".band-report > summary").click();
   const positions = await page
     .locator(".gig-hero .gig-performer")
     .evaluateAll((elements) =>
@@ -266,15 +267,17 @@ test("the animated performers stay distributed across the stage", async ({
         return { x: r.x, y: r.y };
       }),
     );
-  expect(positions).toHaveLength(9);
+  expect(positions).toHaveLength(
+    createGame(1).members.filter((m) => m.status === "active").length,
+  );
   await expect(
     page.locator('.gig-hero .gig-performer[data-instrument="surdo"]'),
-  ).toHaveCount(2);
+  ).toHaveCount(12);
   await expect(
     page.locator(
       '.gig-hero .gig-performer[data-instrument="surdo"][data-row="back"]',
     ),
-  ).toHaveCount(2);
+  ).toHaveCount(12);
   expect(
     Math.max(...positions.map((p) => p.x)) -
       Math.min(...positions.map((p) => p.x)),
@@ -339,14 +342,14 @@ test("mobile: two gigs are intermediate events between weekly planning turns", a
   await page.reload();
   await page.clock.install();
   const home = page.locator(".home-actions");
-  await expect(home.getByRole("button")).toHaveCount(7); // six equal choices plus help
+  await expect(home.locator(".hq-building")).toHaveCount(4);
   await expect(home).not.toContainText(/recommend|suggest/i);
   await home.getByRole("button", { name: "Rehearse", exact: true }).click();
   await page.getByRole("button", { name: /Run rehearsal/ }).click();
   await page.getByRole("button", { name: "Clubhouse", exact: true }).click();
   await expect(
-    home.getByRole("button", { name: "Rehearse", exact: true }),
-  ).toContainText("Done this week");
+    home.getByRole("button", { name: "Session complete", exact: true }),
+  ).toBeDisabled();
   await home.getByRole("button", { name: "Finish weekly turn" }).click();
   const completeShow = async () => {
     await page.getByRole("button", { name: "Take the stage" }).click();
@@ -369,7 +372,7 @@ test("mobile: two gigs are intermediate events between weekly planning turns", a
     home.getByRole("button", { name: "Start next week" }),
   ).toHaveCount(0);
   await page.reload();
-  await expect(home).toContainText("GIG EVENTS");
+  await expect(home).toContainText("Gig events");
   await page.getByRole("button", { name: "The band", exact: true }).click();
   await expect(
     page.getByRole("button", { name: /Recruit · £100/ }),
@@ -390,7 +393,7 @@ test("mobile: two gigs are intermediate events between weekly planning turns", a
   await expect(home).toContainText("2 shows played this week");
   await home.getByRole("button", { name: "Start next week" }).click();
   await expect(page.getByText("WEEK 02")).toBeVisible();
-  await expect(home).toContainText("PLANNING");
+  await expect(home).toContainText("Planning");
   await page.getByRole("button", { name: "Rehearse", exact: true }).click();
   await expect(
     page.getByRole("button", { name: /Run rehearsal/ }),
@@ -416,7 +419,7 @@ for (const width of [320, 390, 430]) {
         viewport: document.documentElement.clientWidth,
         buttons: [
           ...document.querySelectorAll(
-            ".button, .nav-item, .icon-button, .home-action",
+            ".button, .nav-item, .icon-button, .home-action, .hq-building, .hq-command",
           ),
         ]
           .filter((e) => e.getBoundingClientRect().width > 0)
@@ -481,12 +484,18 @@ for (const width of [320, 390, 430]) {
 test("home actions open invitations and this week’s bookings directly", async ({
   page,
 }) => {
+  await page
+    .getByRole("button", { name: "Select Gig board", exact: true })
+    .click();
   await page.getByRole("button", { name: "Book gigs", exact: true }).click();
   await expect(page.locator(".gig-card")).toHaveCount(3);
   await expect(page.locator(".segmented button.active")).toHaveText(
     "New offers",
   );
   await page.getByRole("button", { name: "Clubhouse", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Select Gig board", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "View this week", exact: true })
     .click();
@@ -623,4 +632,43 @@ test("week 52 has an ordinary fixed busk and ends the year without week 53", asy
   );
   expect(saved.week).toBe(52);
   expect(saved.gameOver.won).toBe(true);
+});
+
+test("mobile: stage follows the available roster and keeps gig attendees through the result", async ({
+  page,
+}) => {
+  const game = createGame(1122);
+  game.members = game.members.slice(0, 8);
+  game.members[0].status = "injured";
+  game.members[0].statusWeeks = 2;
+  game.members[1].status = "training";
+  game.members[1].statusWeeks = 2;
+  game.members[1].trainingInstrument = "Caixa";
+  await page.evaluate(
+    (save) => localStorage.setItem("sambaSocial_v2", JSON.stringify(save)),
+    game,
+  );
+  await page.reload();
+  await page.locator(".band-report > summary").click();
+  await expect(page.locator(".gig-hero .gig-performer")).toHaveCount(6);
+  await expect(
+    page.locator('.gig-hero .gig-performer[data-instrument="surdo"]'),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: "Finish weekly turn" }).click();
+  const performers = page.locator(".live-stage .gig-performer");
+  const ids = await performers.evaluateAll((nodes) =>
+    nodes.map((n) => n.getAttribute("data-member-id")),
+  );
+  await page
+    .getByRole("button", { name: "Take the stage", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Skip to result" }).click();
+  await expect(
+    page.getByRole("heading", { name: "That’s a wrap!" }),
+  ).toBeVisible();
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("sambaSocial_v2")!),
+  );
+  expect([...ids].sort()).toEqual([...saved.history.at(-1).attendeeIds].sort());
+  await expect(performers).toHaveCount(ids.length);
 });
