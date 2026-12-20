@@ -1,0 +1,7 @@
+Samba Social.html
+test-results/
+playwright-report/
+tests/
+*.tsbuildinfo
+dist/
+docs/*.md

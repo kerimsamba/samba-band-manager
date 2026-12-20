@@ -120,3 +120,9 @@ See [`docs/REVIEW.md`](docs/REVIEW.md) for the review findings, changes, and rem
 The original map remains below the weekly decisions. Selecting a building is free and does not advance time. Rehearsal still costs £80 once per week; the weekly-turn button retains the existing planning → gig events → next week flow. The game uses the same v2 saves. Keyboard controls, reduced motion and 320–430px layouts are supported.
 
 See [`docs/rts-interface-2026-09-27.md`](docs/rts-interface-2026-09-27.md) for the implementation and verification record.
+
+## Phone and production checks
+
+The [public game](https://samba-band-manager.vercel.app/) uses the same URL for phones and desktops. On a phone, tap **Finish week & play**, choose a tune and tap a full-width conducting row. On shorter screens scroll down to the yellow stage button. Use **Settings → Play the classic version** for a v1 season in the same browser and profile. The [classic edition](https://samba-band-manager.vercel.app/classic/) reads the original save key. The new game saves independently.
+
+Vercel builds the Vite app into `dist`. The build also includes `docs/original.html` as `classic/index.html`. To check the deployed game with touch emulation in a fresh browser profile, run `PW_SOFTWARE=1 node scripts/check-mobile.mjs https://samba-band-manager.vercel.app/`. The check plays a gig, advances a week, reloads, opens the original edition and returns. It writes screenshots under `test-results/`.

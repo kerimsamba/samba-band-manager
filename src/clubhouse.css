@@ -1103,3 +1103,47 @@
     padding: 16px;
   }
 }
+
+.classic-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  font-weight: 750;
+  color: var(--pine);
+}
+@media (max-width: 760px) {
+  html {
+    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  .mast .nav-item {
+    min-width: 0;
+  }
+  .week-panel button,
+  .bill-actions button {
+    touch-action: manipulation;
+  }
+  .week-panel .booking button {
+    min-width: 66px;
+  }
+  .hq-resource-bar {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .rts-shell .dialog.wide:has(.live-gig) {
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .rts-shell .modal-backdrop:has(.live-gig) {
+    padding: 0;
+  }
+  .live-gig .live-stage {
+    max-width: min(100%, 105dvh);
+    margin-inline: auto;
+  }
+  .live-gig .decision-card {
+    min-height: 120px;
+  }
+}

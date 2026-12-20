@@ -293,7 +293,13 @@ export default function LiveGig({
   };
   return (
     <Dialog title={result ? "That’s a wrap!" : gig.name} onClose={onClose} wide>
-      <div className={cx("live-gig", running && "live-gig--running")}>
+      <div
+        className={cx(
+          "live-gig",
+          running && "live-gig--running",
+          !started && !result && "soundcheck",
+        )}
+      >
         <div className="live-meta">
           <span>
             <MapPin size={14} />
@@ -538,7 +544,9 @@ export default function LiveGig({
                         "The requested tune isn’t in this set."
                       ) : (
                         <>
-                          “{request.line}” <br />
+                          <span className="request-quote">
+                            “{request.line}” <br />
+                          </span>
                           {included ? "✓" : "○"} {request.tune.title} ·{" "}
                           {choices[request.step] === request.pick ? "✓" : "○"}{" "}
                           {request.call}

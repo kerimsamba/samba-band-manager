@@ -1118,9 +1118,17 @@ export default function App() {
               <div className="note-card">
                 <ShieldCheck />
                 <p>
-                  The original game is preserved in{" "}
-                  <code>docs/original.html</code>. Its older save is kept
-                  separately.
+                  The original game uses a separate save.{" "}
+                  <a
+                    className="classic-link"
+                    href={
+                      location.protocol === "file:"
+                        ? "./docs/original.html"
+                        : "/classic/"
+                    }
+                  >
+                    Play the classic version
+                  </a>
                 </p>
               </div>
             </>
