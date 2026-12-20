@@ -17,10 +17,13 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:5174",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    video: "retain-on-failure",
-    launchOptions: fs.existsSync(bundledChromium)
-      ? undefined
-      : { executablePath: chromePath },
+    video: process.env.PW_VIDEO ? "retain-on-failure" : "off",
+    launchOptions: {
+      executablePath: fs.existsSync(bundledChromium) ? undefined : chromePath,
+      args: process.env.PW_SOFTWARE
+        ? ["--disable-gpu", "--js-flags=--jitless"]
+        : [],
+    },
   },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },

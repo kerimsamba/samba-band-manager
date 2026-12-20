@@ -38,12 +38,7 @@ import {
   TUNES,
   validateSetlist,
 } from "../game/repertoire";
-type Choices = {
-  approach: "steady" | "bold" | "party";
-  cue: "tighten" | "solo" | "crowd";
-  finale: "classic" | "encore";
-  setlist: string[];
-};
+import { crowdRequest, type ShowPlan as Choices } from "../game/requests";
 export default function LiveGig({
   gig,
   game,
@@ -119,11 +114,17 @@ export default function LiveGig({
   const [error, setError] = useState("");
   const resolved = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null);
+  const decisionRef = useRef<HTMLDivElement>(null);
   const setlistRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (running || result)
       stageRef.current?.scrollIntoView({ behavior: "instant", block: "start" });
-  }, [running, result]);
+    else if (decisionPending && window.innerWidth < 960)
+      decisionRef.current?.scrollIntoView({
+        behavior: "instant",
+        block: "nearest",
+      });
+  }, [running, result, decisionPending]);
   useEffect(() => {
     try {
       if (result) sessionStorage.removeItem(draftKey);
@@ -166,7 +167,7 @@ export default function LiveGig({
   }
   const assessment =
     choices.setlist.length >= MIN_SETLIST
-      ? assessSetlist(choices.setlist, getBandAbility(game.members))
+      ? assessSetlist(choices.setlist, getBandAbility(stageMembers))
       : null;
   const energy = Math.max(
     0,
@@ -231,24 +232,27 @@ export default function LiveGig({
       setDecisionPending(true);
     }
   }, [progress]);
+  const request = crowdRequest(gig);
+  const included = choices.setlist.includes(request.tune.id);
+  const requestLocked = started && !included;
   const decisionSets = {
     approach: [
       {
         id: "steady",
         title: "Find the pocket",
-        text: "A steady groove. Reliable and easy on energy.",
+        text: "Safe opening. Costs 10 energy.",
         icon: AudioLines,
       },
       {
         id: "bold",
         title: "Go all out",
-        text: "Big ambition. Rewards skill, risks tired players.",
+        text: "Needs 64 skill and 55 energy. Costs 19 energy.",
         icon: Zap,
       },
       {
         id: "party",
         title: "Bring the party",
-        text: "Put band spirit and crowd connection first.",
+        text: "High spirit helps. Costs 14 energy.",
         icon: Sparkles,
       },
     ],
@@ -262,7 +266,7 @@ export default function LiveGig({
       {
         id: "solo",
         title: "Give them a solo",
-        text: "Spotlight your skill. A little more risk.",
+        text: "Needs a player with 75 skill and band energy above 40.",
         icon: Drum,
       },
       {
@@ -282,7 +286,7 @@ export default function LiveGig({
       {
         id: "encore",
         title: "One more tune!",
-        text: "Spend the last of your energy on a big finish.",
+        text: "Needs 60 starting energy. Costs 11 extra.",
         icon: FlameIcon,
       },
     ],
@@ -360,12 +364,10 @@ export default function LiveGig({
         {result ? (
           <div className="show-results">
             <h2>
-              {result.success
-                ? "You brought people together."
-                : "Every show teaches you something."}
+              {result.outcome} · {result.score}/100
             </h2>
             <p>
-              {result.outcome} · {result.attendance} players took the stage
+              {result.name} · {result.attendance} players
             </p>
             <div className="result-stats">
               <div>
@@ -510,7 +512,7 @@ export default function LiveGig({
               )}
             </div>
             {!started || (!running && choiceMode) ? (
-              <div className="conducting">
+              <div className="conducting" ref={decisionRef}>
                 <div className="conducting-heading">
                   <span className="eyebrow purple-text">
                     {!started
@@ -526,11 +528,55 @@ export default function LiveGig({
                         ? "The groove is rolling. What’s your call?"
                         : "One last call. How do you finish?"}
                   </h3>
-                  <p>
-                    {!started
-                      ? `${stageMembers.length} players ready. Choose the band’s opening approach.`
-                      : "Your decision changes the performance, energy cost, and crowd response."}
-                  </p>
+                  <div className="request" aria-live="polite">
+                    <strong>
+                      <Sparkles size={15} /> Crowd request · +{request.bonus}{" "}
+                      fans on success
+                    </strong>
+                    <p>
+                      {requestLocked ? (
+                        "The requested tune isn’t in this set."
+                      ) : (
+                        <>
+                          “{request.line}” <br />
+                          {included ? "✓" : "○"} {request.tune.title} ·{" "}
+                          {choices[request.step] === request.pick ? "✓" : "○"}{" "}
+                          {request.call}
+                        </>
+                      )}
+                    </p>
+                    {!started &&
+                      !included &&
+                      (choices.setlist.length < 3 ? (
+                        <button
+                          onClick={() =>
+                            setChoices((c) => ({
+                              ...c,
+                              setlist: [...c.setlist, request.tune.id],
+                            }))
+                          }
+                        >
+                          Add {request.tune.title} · difficulty{" "}
+                          {request.tune.difficulty}
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() =>
+                            setlistRef.current?.scrollIntoView({
+                              block: "start",
+                            })
+                          }
+                        >
+                          Swap a tune to fit {request.tune.title}
+                        </button>
+                      ))}
+                    {!started && assessment && assessment.skillGap > 0 && (
+                      <p>
+                        Setlist risk · {assessment.label}, −
+                        {assessment.scorePenalty} estimated points
+                      </p>
+                    )}
+                  </div>
                 </div>
                 <div
                   className="decision-grid"
@@ -618,7 +664,7 @@ export default function LiveGig({
               <div className="live-setlist" ref={setlistRef}>
                 <Repertoire
                   week={game.week}
-                  members={game.members}
+                  members={stageMembers}
                   selected={choices.setlist}
                   onChange={(setlist) => setChoices((c) => ({ ...c, setlist }))}
                 />

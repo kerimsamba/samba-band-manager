@@ -5,6 +5,7 @@ import {
   SEASON_WEEKS,
   CHRISTMAS_BUSK_ID,
   advanceWeek as advanceWeeklyEvents,
+  answerBand,
   finishPlanning,
   isPlanning,
   assignAttendees,
@@ -776,4 +777,62 @@ test("repertoire penalties remain visible when conducting would otherwise cap th
     easy.result.score - hard.result.repertoirePenalty!,
   );
   assert.ok(hard.result.moraleDelta! < 0);
+});
+
+test("a reply spends once, persists, and expires before the next week", () => {
+  const game = createGame(17);
+  const early = answerBand(game, "a");
+  assert.equal(early.fans, 145);
+  assert.equal(early.members[0].energy, game.members[0].energy - 12);
+  assert.deepEqual(loadGame(JSON.stringify(early)), early);
+  assert.throws(() => answerBand(early, "b"), /closed/);
+  assert.throws(() => answerBand(finishPlanning(game), "a"), /locked/);
+  assert.throws(() => answerBand({ ...game, bank: 89 }, "b"), /fund/);
+  const demo = answerBand(game, "b");
+  assert.equal(demo.bank, 2310);
+  assert.equal(demo.reputation, 45);
+  const next = advanceWeek(resolveGig(early, game.gigs[0].id, choices).state);
+  assert.equal(next.reply, undefined);
+  assert.throws(() => answerBand(next, "a"), /closed/);
+  assert.equal(loadGame(JSON.stringify({ ...next, reply: "a" })), null);
+  assert.equal(loadGame(JSON.stringify({ ...game, reply: "oops" })), null);
+});
+
+test("a successful request needs both the song and the call, door money starts at 200 fans", () => {
+  const game = createGame(17);
+  const plan = {
+    ...choices,
+    cue: "crowd" as const,
+    setlist: ["mocidade", "portela"],
+  };
+  const play = (fans: number) =>
+    resolveGig({ ...game, fans }, game.gigs[0].id, plan);
+  const hit = play(199);
+  const miss = resolveGig(game, game.gigs[0].id, {
+    ...plan,
+    setlist: undefined,
+  });
+  assert.ok(hit.result.success && miss.result.success);
+  assert.equal(hit.result.fansDelta, miss.result.fansDelta + 20);
+  const missedCall = resolveGig(game, game.gigs[0].id, {
+    ...plan,
+    cue: "tighten",
+  });
+  assert.match(missedCall.result.highlights[0], /missed/);
+  assert.match(hit.result.highlights[0], /nailed/);
+  assert.equal(play(200).result.pay, hit.result.pay + 33);
+  assert.equal(play(1400).result.pay, hit.result.pay + 130);
+  assert.deepEqual(loadGame(JSON.stringify(hit.state)), hit.state);
+  const weak = {
+    ...game,
+    fans: 1400,
+    members: game.members.map((m) => ({ ...m, skill: 1 })),
+  };
+  const failed = resolveGig(weak, game.gigs[0].id, plan);
+  assert.equal(failed.result.success, false);
+  assert.equal(failed.result.fansDelta, -8);
+  assert.equal(
+    failed.result.pay,
+    resolveGig({ ...weak, fans: 100 }, game.gigs[0].id, plan).result.pay,
+  );
 });

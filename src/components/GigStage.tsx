@@ -1,4 +1,4 @@
-import { memo, useId, type CSSProperties } from "react";
+import { memo, useMemo, useId, type CSSProperties } from "react";
 import "./gig-stage.css";
 import type { Member } from "../game/engine";
 
@@ -735,6 +735,8 @@ function Audience({ active, power }: { active: boolean; power: number }) {
   );
 }
 
+const Player = memo(Performer);
+
 function GigStage({
   members,
   energy = 65,
@@ -745,7 +747,7 @@ function GigStage({
   spotlight,
   crowdReaction,
 }: GigStageProps) {
-  const performers = arrangeBand(members);
+  const performers = useMemo(() => arrangeBand(members), [members]);
   const rawId = useId();
   const id = rawId.replace(/[^a-zA-Z0-9_-]/g, "");
   const power = clamp(energy) / 100;
@@ -1031,7 +1033,7 @@ function GigStage({
         </g>
         <g className="gig-performers">
           {performers.map((person, i) => (
-            <Performer key={person.id} person={person} index={i} />
+            <Player key={person.id} person={person} index={i} />
           ))}
         </g>
         <g className="gig-monitors" fill="#30273e" stroke={ink} strokeWidth="2">

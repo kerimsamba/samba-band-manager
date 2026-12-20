@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import type { GameState, Gig } from "../game/engine";
+import { crowdRequest } from "../game/requests";
 import { getReadiness } from "../game/engine";
 import { cx, money } from "../game/format";
 import { Empty, Meter, Tag } from "./ui";
@@ -54,21 +55,26 @@ export default function Gigs({
         </button>
         {Array.from({ length: 4 }, (_, i) => game.week + weekOffset + i)
           .filter((week) => week <= SEASON_WEEKS)
-          .map((week) => (
-            <div
-              key={week}
-              className={cx("calendar-week", week === game.week && "current")}
-            >
-              <small>{week === game.week ? "THIS WEEK" : "COMING UP"}</small>
-              <strong>Week {String(week).padStart(2, "0")}</strong>
-              <span>
-                {game.gigs.filter((g) => g.booked && g.week === week).length}{" "}
-                booked <i />{" "}
-                {game.gigs.filter((g) => !g.booked && g.week === week).length}{" "}
-                offers
-              </span>
-            </div>
-          ))}
+          .map((week) => {
+            const booked = game.gigs.filter(
+              (g) => g.booked && g.week === week,
+            ).length;
+            const offers = game.gigs.filter(
+              (g) => !g.booked && g.week === week,
+            ).length;
+            return (
+              <div
+                key={week}
+                className={cx("calendar-week", week === game.week && "current")}
+              >
+                <small>{week === game.week ? "THIS WEEK" : "COMING UP"}</small>
+                <strong>Week {String(week).padStart(2, "0")}</strong>
+                <span>
+                  {booked} booked · {offers} {offers === 1 ? "offer" : "offers"}
+                </span>
+              </div>
+            );
+          })}
         <button
           className="icon-button"
           disabled={game.week + weekOffset + 4 > SEASON_WEEKS}
@@ -100,23 +106,15 @@ export default function Gigs({
         </span>
       </div>
       <div className="gigs-grid">
-        {gigs.map((gig, i) => {
+        {gigs.map((gig) => {
+          const request = crowdRequest(gig);
           const ready = getReadiness(game, gig);
           return (
             <section className="panel gig-card" key={gig.id}>
-              <div className={cx("gig-poster", `poster-${i % 4}`)}>
+              <div className={cx("gig-poster", `poster-${gig.type}`)}>
                 <span>
-                  {gig.type.toUpperCase()}
-                  <br />
-                  <b>
-                    {gig.type === "Festival"
-                      ? "GOOD\nVIBRATIONS"
-                      : gig.type === "Parade"
-                        ? "TAKE IT TO\nTHE STREETS"
-                        : gig.type === "Corporate"
-                          ? "A LITTLE\nEXTRA LOUD"
-                          : "LOCAL ROOTS.\nGLOBAL RHYTHMS."}
-                  </b>
+                  WEEK {gig.week} · {gig.day.toUpperCase()}
+                  <b>{gig.type}</b>
                 </span>
                 <div className="poster-drum">
                   <Drum size={84} strokeWidth={1.2} />
@@ -133,9 +131,6 @@ export default function Gigs({
                 </Tag>
               </div>
               <div className="gig-card-body">
-                <div className="eyebrow purple-text">
-                  WEEK {gig.week} · {gig.day.toUpperCase()}
-                </div>
                 <h3>{gig.name}</h3>
                 <p className="location">
                   <MapPin size={13} />
@@ -173,6 +168,11 @@ export default function Gigs({
                     </span>
                   ))}
                 </div>
+                <p className="gig-request">
+                  <b>Crowd request · +{request.bonus} fans</b>
+                  <br />
+                  {request.tune.title} · {request.call}
+                </p>
                 <div className="gig-card-actions">
                   {gig.booked ? (
                     <>

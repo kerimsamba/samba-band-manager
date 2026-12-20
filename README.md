@@ -1,10 +1,14 @@
 # Samba Social · Band Manager
 
-**Big rhythms. Beautiful chaos.** A playable management game about building a community samba band in Glasgow. Develop the musicians, book Scottish gigs, conduct the show, and keep the group chat from falling apart.
+Run Clyde City Samba through a year in Glasgow. Take a breakfast radio slot on gig day, decide how hard to push the band, and try to get the whole park singing back.
 
-This is the second-generation version of Samba Band Manager, rebuilt in React and TypeScript with an isometric band headquarters and an animated gig world. The untouched original is preserved in [`docs/original.html`](docs/original.html).
+## Play in a browser
 
-## Play locally
+Double-click **Samba Social.html** in this folder. This self-contained edition works offline. Build a fresh copy after changes with `npm run standalone` (after installing dependencies). The file is generated locally and excluded from Git.
+
+The file and the development server have separate browser saves. Use **Settings → Download save** to move a season between them. File storage varies by browser, so keep a backup before moving or replacing the HTML.
+
+## Development server
 
 Requires Node.js 22+ and npm.
 
@@ -17,7 +21,9 @@ Open the localhost address Vite prints. The game works on desktop and phone-size
 
 ## What you can do
 
-- **Band HQ:** select the rehearsal hall, clubhouse, kit shed or gig board on the isometric map. The command panel gives access to the real rehearsal, roster, finance and booking actions. A compact resource bar shows the current band balance, people and spirit; expand **Band report** for readiness, the next gig and news.
+- **Clubhouse:** check your next fee and lineup forecast, reply to the band, rehearse and book from the diary. Every four weeks a player brings a dilemma. Each optional reply changes the season immediately and records the outcome in the journal.
+- **Crowd requests:** include the requested tune and make the matching conducting call. Successful shows earn 20 extra fans, or 32 at festivals. At 200, 400, 800 and 1,400 fans, successful shows pay an extra 5%, 10%, 15% or 20% of the listed fee based on your following before the show.
+- **Band HQ:** select the rehearsal hall, clubhouse, kit shed or gig board on the isometric map. The command panel gives access to the real rehearsal, roster, finance and booking actions. The resource bar shows money, active players, spirit, reputation and fans; expand **Band report** for readiness, the next gig and news.
 - **The band:** search and sort 30 distinct starting players, inspect their strengths, recruit, and cross-train across eight samba instruments.
 - **Gigs & calendar:** book future events, release future bookings, avoid same-day clashes, and review past performances.
 - **Rehearsal room:** choose groove, showmanship, or rest; run one £80 rehearsal each week.
@@ -32,7 +38,7 @@ Shows contain 20–60 seconds of music (two or three 10–20 second excerpts), w
 Start with **30 musicians, £2,400, reputation 42, and band spirit 76**. Your first booking is the Kelvingrove Community Social.
 
 1. Each turn is one week. During planning, choose a rehearsal focus, develop your band, manage money, and book gigs at your own pace.
-2. Select **Finish weekly turn** when your plans are set. This locks management decisions for the week.
+2. Select **Finish week & play** on gig weeks or **Finish weekly turn** on free weeks. This locks management decisions for the week.
 3. Play each booked gig as an intermediate event between weekly turns. Closing a gig does not advance the week or reopen management.
 4. After every due gig is complete, select **Start next week** to pay upkeep once, recover energy, progress training, and open the next planning turn. A week without gigs moves directly to the next turn.
 5. Play through **52 weekly turns**. The Glasgow Christmas busk is a fixed community booking in week 52 and closes the year. Twenty successful gigs no longer ends the season. Running out of money, losing all reputation, or falling below 12 available players can still end a season early.
@@ -45,13 +51,13 @@ Musicianship, fatigue, coverage, kit quality, and conducting decisions affect pe
 
 The rehearsal room contains ten placeholder arrangements, labelled with samba-school names including Mocidade, Mangueira, and Portela. Three start unlocked; the rest open at weeks 6, 12, 18, 24, 30, 38, and 46. These are fictional game arrangements: their titles and difficulty values do not rate the real schools.
 
-Choose two or three distinct unlocked tunes before each gig. Selection order is playback order. The preview compares difficulty with the active band’s skill; the final result uses the players who actually attend. Overreaching lowers both the score and morale, even though a tune is unlocked. Results record the setlist, playing ability, difficulty, morale change, and crowd reaction.
+Choose two or three distinct unlocked tunes before each gig. Selection order is playback order. The preview compares difficulty with the attending band’s skill; the final result uses the players who actually attend. Overreaching lowers both the score and morale, even though a tune is unlocked. Results record the setlist, playing ability, difficulty, morale change, and crowd reaction.
 
 No real recordings are bundled yet. Audio slots are in `src/game/repertoire.ts`; set `audioSrc` when adding your excerpts. Until then, the game uses a clearly labelled synthetic groove. Clapping has a short synthetic fallback; cheering clips are optional. See [`public/audio/README.md`](public/audio/README.md) for filenames and configuration. Muting, pausing, changing tunes, and closing the dialog stop the relevant audio.
 
 ## Saves
 
-The game auto-saves under `sambaSocial_v2` in browser local storage. Open the manager avatar to download or restore a JSON backup. Storage failure shows a backup warning. Save imports validate nested data before accepting it. The weekly phase is saved too. Compatible active v2 saves within the year migrate to the 52-week rules and gain the fixed busk booking; already finished saves remain finished. New saves validate season and repertoire data.
+The game auto-saves under `sambaSocial_v2` in browser local storage. Open the settings sliders to download or restore a JSON backup. Storage failure shows a backup warning. Save imports validate nested data before accepting it. The weekly phase is saved too. Compatible active v2 saves within the year migrate to the 52-week rules and gain the fixed busk booking; already finished saves remain finished. New saves validate season and repertoire data.
 
 The original `sambaBandManager_v1` save is left untouched. Version 1 saves are not imported into the new ruleset; use the preserved original to continue an old season. Local saves belong to a browser and origin, so export before changing devices, ports, or deployments.
 
@@ -60,18 +66,21 @@ The original `sambaBandManager_v1` save is left untouched. Version 1 saves are n
 ```sh
 npm test              # deterministic simulation and save-integrity tests
 npm run test:e2e      # Playwright desktop and mobile flows
+npm run standalone    # build a single offline HTML file
+node scripts/check-standalone.mjs # play one week offline in Chromium
 npm run build        # TypeScript check + production bundle
 npm run preview      # serve the production build locally
 npm run format:check # source formatting check
 ```
 
-Playwright uses its installed Chromium, with a local Google Chrome fallback on macOS. If neither is available, run `npx playwright install chromium` first. E2E tests start their own Vite server on port 5174.
+Playwright uses its installed Chromium, with a local Google Chrome fallback on macOS. If neither is available, run `npx playwright install chromium` first. E2E tests start their own Vite server on port 5174. Set `PW_VIDEO=1` to keep videos on failures if Playwright’s FFmpeg is installed. For slow headless Chrome on this Mac, use `PW_SOFTWARE=1 npm run test:e2e -- --workers=2 --trace off --timeout=90000` or `PW_SOFTWARE=1 node scripts/check-standalone.mjs`.
 
 ```text
 src/
   App.tsx                  App shell, clubhouse, rehearsal, journal, save management
   components/
-    HomeActions.tsx        Isometric HQ, selected-building commands and weekly turn
+    Week.tsx               Gig poster, band chat, rehearsal, diary and following
+    HomeActions.tsx        Isometric HQ and selected-building commands
     band-hq.css            Responsive HQ map and command panel
     live-gig.css           Live performance HUD and conducting controls
     Band.tsx               Roster, filtering, recruitment
@@ -85,6 +94,8 @@ src/
     Dialog.tsx             Keyboard-accessible modal
     ui.tsx                 Shared avatars, meters, tags
   game/
+    stories.ts             Band conversations and effects
+    requests.ts            Song requests and following bonuses
     engine.ts              Pure deterministic simulation; no browser APIs
     repertoire.ts          Tune slots, unlocks, duration and difficulty
     engine.test.ts         Economy, matching, progression, persistence invariants
@@ -104,8 +115,8 @@ No server-side environment variables are needed. Opening the source `index.html`
 
 See [`docs/REVIEW.md`](docs/REVIEW.md) for the review findings, changes, and remaining limits.
 
-## RTS interface
+## Earlier RTS interface
 
-The headquarters and gigs use a forest-green and brass strategy-game theme. Selecting a building is free and does not advance time. Rehearsal still costs £80 once per week; the weekly-turn button retains the existing planning → gig events → next week flow. The game uses the same v2 saves. Keyboard controls, reduced motion and 320–430px layouts are supported.
+The original map remains below the weekly decisions. Selecting a building is free and does not advance time. Rehearsal still costs £80 once per week; the weekly-turn button retains the existing planning → gig events → next week flow. The game uses the same v2 saves. Keyboard controls, reduced motion and 320–430px layouts are supported.
 
 See [`docs/rts-interface-2026-09-27.md`](docs/rts-interface-2026-09-27.md) for the implementation and verification record.

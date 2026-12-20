@@ -2,7 +2,6 @@ import {
   Activity,
   ArrowRight,
   AudioLines,
-  Bell,
   CalendarDays,
   Check,
   CheckCheck,
@@ -43,6 +42,7 @@ import { Avatar, Empty, Meter, Tag } from "./components/ui";
 import type { GameState, Gig, Member } from "./game/engine";
 import {
   advanceWeek,
+  answerBand,
   SEASON_WEEKS,
   CHRISTMAS_BUSK_ID,
   finishPlanning,
@@ -63,12 +63,17 @@ import {
 import { cx, money, SAVE_KEY } from "./game/format";
 
 const tabs = [
-  { id: "overview", name: "Clubhouse", icon: LayoutDashboard },
-  { id: "band", name: "The band", icon: Users },
-  { id: "gigs", name: "Gigs & calendar", icon: CalendarDays },
-  { id: "rehearsal", name: "Rehearsal room", icon: Drum },
-  { id: "finances", name: "Finances", icon: Wallet },
-  { id: "news", name: "Band journal", icon: Newspaper },
+  {
+    id: "overview",
+    name: "Clubhouse",
+    short: "Clubhouse",
+    icon: LayoutDashboard,
+  },
+  { id: "band", name: "The band", short: "Band", icon: Users },
+  { id: "gigs", name: "Gigs & calendar", short: "Gigs", icon: CalendarDays },
+  { id: "rehearsal", name: "Rehearsal room", short: "Rehearsal", icon: Drum },
+  { id: "finances", name: "Finances", short: "Finances", icon: Wallet },
+  { id: "news", name: "Band journal", short: "Journal", icon: Newspaper },
 ];
 const planCopy = {
   groove: ["Lock in the groove", "Build skill and tighten the rhythm section."],
@@ -110,6 +115,7 @@ export default function App() {
     due[0] ||
     [...upcoming].filter((g) => g.booked).sort((a, b) => a.week - b.week)[0] ||
     [...upcoming].sort((a, b) => a.week - b.week)[0];
+  const offerCount = game.gigs.filter((g) => !g.booked).length;
   const averageSkill = Math.round(
     game.members.reduce((n, m) => n + m.skill, 0) /
       Math.max(game.members.length, 1),
@@ -146,12 +152,14 @@ export default function App() {
     }
   };
   const go = (id: string) => {
+    setToast("");
     setGigsFilter(id === "week" ? "week" : id === "offers" ? "offers" : "all");
     setPage(id === "week" || id === "offers" ? "gigs" : id);
     window.scrollTo({ top: 0, behavior: "instant" });
   };
   const startGig = (gig: Gig) => {
     if (game.gameOver) return;
+    setToast("");
     setGame(finishPlanning(game));
     setLiveGig(gig);
   };
@@ -160,10 +168,9 @@ export default function App() {
       startGig(due[0]);
       return;
     }
-    act(
-      (s) => advanceWeek(finishPlanning(s)),
-      `Week ${game.week + 1} is open. Make your plans before finishing the turn.`,
-    );
+    act((s) => advanceWeek(finishPlanning(s)));
+    setToast("");
+    window.scrollTo({ top: 0, behavior: "instant" });
   };
   const exportSave = () => {
     const url = URL.createObjectURL(
@@ -252,116 +259,57 @@ export default function App() {
       <a className="skip-link" href="#main-content">
         Skip to game content
       </a>
-      <aside className="sidebar">
-        <a
-          className="brand"
-          href="#"
-          onClick={(e) => {
-            e.preventDefault();
-            go("overview");
-          }}
-        >
-          <span className="brand-mark">
-            <Drum size={27} />
-          </span>
-          <span>
-            SAMBA
-            <span className="brand-second">
-              SOCIAL<span className="brand-dot">®</span>
-            </span>
-          </span>
-        </a>
-        <span className="sidebar-label">YOUR BAND. YOUR BEAT.</span>
-        <div className="club-selector">
-          <span className="club-crest">
-            <AudioLines size={23} />
-          </span>
-          <div>
-            <strong>Clyde City Samba</strong>
-            <small>
-              Glasgow, Scotland <span>↗</span>
-            </small>
-          </div>
-        </div>
-        <div className="sidebar-label management">MANAGEMENT</div>
-        <nav aria-label="Main navigation">
-          {tabs.map(({ id, name, icon: Icon }) => (
-            <button
-              key={id}
-              onClick={() => go(id)}
-              className={cx("nav-item", page === id && "active")}
-              aria-label={name}
-              aria-current={page === id ? "page" : undefined}
-            >
-              <Icon size={19} />
-              <span>{name}</span>
-              {id === "gigs" && (
-                <span className="nav-count">
-                  {game.gigs.filter((g) => !g.booked).length}
-                </span>
-              )}
-              {id === "news" && <span className="notification-dot" />}
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="season-card">
-            <span className="season-icon">
-              <Trophy size={20} />
-            </span>
-            <small>A YEAR WITH THE BAND</small>
-            <strong>One week at a time.</strong>
-            <Meter value={(game.week / SEASON_WEEKS) * 100} />
-            <div>
-              <span>
-                Week {game.week} / {SEASON_WEEKS}
-              </span>
-              <Flag size={13} />
-            </div>
-          </div>
-          <button className="manager" onClick={() => setModal("settings")}>
-            <span className="manager-avatar">K</span>
-            <span>
-              <strong>The band manager</strong>
-              <small>Keeping the chaos in time</small>
-            </span>
-            <Settings2 size={17} />
-          </button>
-        </div>
-      </aside>
       <div className="workspace">
-        <header className="topbar">
-          <div className="breadcrumb">
-            <span className="topbar-brand">Samba Social</span>
-            <span>/</span>
-            <strong>{tabs.find((t) => t.id === page)?.name}</strong>
-          </div>
-          <div className="topbar-actions">
-            <span className="save-status">
-              <span className={cx("status-light", saveError && "error")} />
-              {saveError ? "Save unavailable" : "Auto-saved"}
+        <header className="mast">
+          <a
+            className="wordmark"
+            href="#"
+            onClick={(e) => {
+              e.preventDefault();
+              go("overview");
+            }}
+          >
+            <img src="/favicon.svg" alt="" width="44" height="44" />
+            <span>
+              Samba <em>Social</em>
+            </span>
+          </a>
+          <nav aria-label="Main navigation">
+            {tabs.map(({ id, name, short, icon: Icon }) => (
+              <button
+                key={id}
+                onClick={() => go(id)}
+                className="nav-item"
+                aria-label={name}
+                aria-current={page === id ? "page" : undefined}
+              >
+                <Icon size={18} />
+                <span>{short}</span>
+                {id === "gigs" && offerCount > 0 && <b>{offerCount}</b>}
+              </button>
+            ))}
+          </nav>
+          <div className="mast-actions">
+            <span>
+              {saveError ? (
+                "Save unavailable"
+              ) : (
+                <>
+                  <CheckCheck size={16} /> Saved
+                </>
+              )}
             </span>
             <button
-              className="icon-button help-button"
-              aria-label="How to play"
+              aria-label="Open game guide"
               onClick={() => setModal("help")}
             >
-              <CircleHelp size={19} />
+              <CircleHelp size={21} />
             </button>
             <button
-              className="icon-button"
-              aria-label="Open band journal"
-              onClick={() => go("news")}
-            >
-              <Bell size={19} />
-              <i />
-            </button>
-            <button
-              className="top-avatar"
               aria-label="Open manager settings"
               onClick={() => setModal("settings")}
             >
-              K
+              <Settings2 size={20} />
             </button>
           </div>
         </header>
@@ -369,44 +317,100 @@ export default function App() {
           id="main-content"
           className={page === "overview" ? undefined : "management-page"}
         >
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow">
-                <span /> SEASON 01 <b>•</b> WEEK{" "}
-                {String(game.week).padStart(2, "0")} <b> / {SEASON_WEEKS}</b>
+          {page === "overview" ? (
+            <div className="club-line">
+              <div>
+                <div className="week-label">
+                  WEEK {String(game.week).padStart(2, "0")}{" "}
+                  <span>/ {SEASON_WEEKS}</span> <i />{" "}
+                  {game.gameOver
+                    ? "Season over"
+                    : isPlanning(game)
+                      ? "Planning"
+                      : due.length
+                        ? "Gig events"
+                        : "Week complete"}
+                </div>
+                <h1 aria-label="Your band HQ · Clyde City Samba">
+                  Clyde City Samba
+                </h1>
               </div>
-              <h1>
-                {
-                  (
-                    {
-                      overview: "Your band HQ",
-                      band: "Good people. Great noise.",
-                      gigs: "Your next big moment.",
-                      rehearsal: "Find your collective groove.",
-                      finances: "Keep the good times funded.",
-                      news: "Every band has a story.",
-                    } as Record<string, string>
-                  )[page]
-                }
-              </h1>
-              <p>
-                {
-                  (
-                    {
-                      overview: "Build a band. Make some noise.",
-                      band: "Meet the personalities behind the percussion. Every player makes a difference.",
-                      gigs: "From a rainy parade to a roaring festival crowd. Build your season.",
-                      rehearsal:
-                        "The magic on stage starts with the work in this room.",
-                      finances:
-                        "Full drums, a full diary, and enough left over for the minibus.",
-                      news: "The triumphs, the drama, and the things that definitely weren’t in the plan.",
-                    } as Record<string, string>
-                  )[page]
-                }
-              </p>
+              <div className="hq-resource-bar" aria-label="Band resources">
+                <div>
+                  <Wallet />
+                  <span>
+                    <small>Band balance</small>
+                    <strong>{money(game.bank)}</strong>
+                  </span>
+                </div>
+                <div>
+                  <Users />
+                  <span>
+                    <small>Players</small>
+                    <strong>
+                      {game.members.filter((m) => m.status === "active").length}
+                    </strong>
+                  </span>
+                </div>
+                <div>
+                  <Heart />
+                  <span>
+                    <small>Spirit</small>
+                    <strong>{game.morale}%</strong>
+                  </span>
+                </div>
+                <div>
+                  <Star />
+                  <span>
+                    <small>Reputation</small>
+                    <strong>{game.reputation}</strong>
+                  </span>
+                </div>
+                <div>
+                  <Megaphone />
+                  <span>
+                    <small>Fans</small>
+                    <strong>{game.fans.toLocaleString("en-GB")}</strong>
+                  </span>
+                </div>
+              </div>
             </div>
-            {page !== "overview" && (
+          ) : (
+            <div className="page-heading">
+              <div>
+                <div className="eyebrow">
+                  <span /> SEASON 01 <b>•</b> WEEK{" "}
+                  {String(game.week).padStart(2, "0")} <b> / {SEASON_WEEKS}</b>
+                </div>
+                <h1>
+                  {
+                    (
+                      {
+                        band: "Band roster",
+                        gigs: "Gigs & calendar",
+                        rehearsal: "Rehearsal room",
+                        finances: "Keep the good times funded.",
+                        news: "Band journal",
+                      } as Record<string, string>
+                    )[page]
+                  }
+                </h1>
+                <p>
+                  {
+                    (
+                      {
+                        band: "Choose a player to see their strengths or train them on another instrument.",
+                        gigs: "Compare fees, crowd requests and the chance of filling every part.",
+                        rehearsal:
+                          "Choose a focus, check the lineup and see which tunes are within reach.",
+                        finances:
+                          "Full drums, a full diary, and enough left over for the minibus.",
+                        news: "Your decisions, gig results and weekly expenses.",
+                      } as Record<string, string>
+                    )[page]
+                  }
+                </p>
+              </div>
               <button
                 className="button primary advance"
                 onClick={advance}
@@ -426,9 +430,9 @@ export default function App() {
                   </>
                 )}
               </button>
-            )}
-          </div>
-          {!isPlanning(game) && !game.gameOver && (
+            </div>
+          )}
+          {page !== "overview" && !isPlanning(game) && !game.gameOver && (
             <div className="phase-notice" role="status">
               <CalendarDays size={20} />
               <div>
@@ -468,59 +472,27 @@ export default function App() {
             </div>
           )}
           {page === "overview" && (
-            <>
-              <div className="hq-resource-bar" aria-label="Band resources">
-                <div>
-                  <Wallet aria-hidden="true" />
-                  <span>
-                    <small>Band balance</small>
-                    <strong>{money(game.bank)}</strong>
-                  </span>
-                </div>
-                <div>
-                  <Users aria-hidden="true" />
-                  <span>
-                    <small>Our people</small>
-                    <strong>
-                      {game.members.length}
-                      <em> players</em>
-                    </strong>
-                  </span>
-                </div>
-                <div>
-                  <Heart aria-hidden="true" />
-                  <span>
-                    <small>Band spirit</small>
-                    <strong>{game.morale}%</strong>
-                  </span>
-                </div>
-                <div className="hq-reputation">
-                  <Star aria-hidden="true" />
-                  <span>
-                    <small>Reputation</small>
-                    <strong>
-                      {game.reputation}
-                      <em> / 100</em>
-                    </strong>
-                  </span>
-                </div>
-              </div>
-              <HomeActions
-                game={game}
-                onNavigate={go}
-                onAdvance={advance}
-                onHelp={() => setModal("help")}
-                onRehearsal={(focus) =>
-                  act((state) => setRehearsal(state, focus))
-                }
-                onRunRehearsal={() =>
-                  act(
-                    rehearse,
-                    "Session complete. Check the band’s refreshed stats.",
-                  )
-                }
-              />
-            </>
+            <HomeActions
+              game={game}
+              onNavigate={go}
+              onAdvance={advance}
+              onReply={(reply) => act((s) => answerBand(s, reply))}
+              onBook={(gig) =>
+                act(
+                  (s) => bookGig(s, gig.id),
+                  `${gig.name} booked for week ${gig.week}.`,
+                )
+              }
+              onRehearsal={(focus) =>
+                act((state) => setRehearsal(state, focus))
+              }
+              onRunRehearsal={() =>
+                act(
+                  rehearse,
+                  "Session complete. Check the band’s refreshed stats.",
+                )
+              }
+            />
           )}
           {page !== "overview" && resourceCards}
           {page === "overview" && (
@@ -975,10 +947,10 @@ export default function App() {
           )}
           <footer className="page-footer">
             <span>
-              <Drum size={14} /> Made of rhythm. Held together by people.
+              <Drum size={14} /> Samba Social
             </span>
             <span>
-              CLYDE CITY SAMBA <b>✳</b> EST. THIS WEEK
+              CLYDE CITY SAMBA <b>✳</b> GLASGOW
             </span>
           </footer>
         </main>
@@ -1032,6 +1004,11 @@ export default function App() {
                   ],
                   [
                     "04",
+                    "Win a following",
+                    "Play the requested tune and make the matching call at a successful show for extra fans. At 200, 400, 800 and 1,400 fans, earn an extra 5%, 10%, 15% or 20% of the advertised fee on successful shows. Check the band chat every four weeks for optional decisions.",
+                  ],
+                  [
+                    "05",
                     "Keep the wheels turning",
                     "Finish your weekly planning turn to lock your decisions. Play booked gigs as events between turns, then open next week for changes. Costs, recovery and life events roll forward. Keep funds above £0, reputation above 0 and at least 12 active players.",
                   ],

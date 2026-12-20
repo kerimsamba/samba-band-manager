@@ -574,3 +574,132 @@
     animation: none;
   }
 }
+
+/* Keep the stage in view while the player conducts. */
+.rts-shell .dialog.wide:has(.live-gig) {
+  background: #073b31;
+  border: 1px solid #417466;
+  max-width: 1150px;
+  width: min(1150px, 100%);
+}
+.rts-shell .dialog.wide:has(.live-gig) .dialog-head {
+  background: #073b31;
+}
+.rts-shell .dialog.wide:has(.live-gig) .dialog-head h2,
+.live-gig .conducting-heading h3,
+.live-gig .show-results h2 {
+  font-family: "Outfit Variable", sans-serif;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.live-gig {
+  --live-gold: #ffcd4e;
+  --live-muted: #cee2d6;
+  --live-ink: #fff9e4;
+}
+.live-gig .live-resources,
+.live-gig .decision-card,
+.live-gig .live-meta > .tag.purple {
+  background: #124b40;
+}
+.live-gig .decision-card.selected {
+  background: #286248;
+  border-color: var(--live-gold);
+}
+.live-gig .decision-card small {
+  font-size: 13px;
+  color: #e2eee1;
+}
+.live-gig .request {
+  background: #002d25;
+  border-radius: 10px;
+  padding: 12px 15px;
+  margin-top: 12px;
+}
+.live-gig .request strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--live-gold);
+  font-size: 14px;
+}
+.live-gig .request p {
+  font-size: 14px;
+  color: var(--live-ink);
+  margin: 6px 0 0;
+}
+.live-gig .request button {
+  border: 1px solid #ffda6a77;
+  background: none;
+  border-radius: 7px;
+  color: var(--live-gold);
+  font-weight: 700;
+  font-size: 14px;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 7px 12px;
+}
+.live-gig .request button:hover {
+  background: #ffffff1c;
+}
+.live-gig .conducting > .button.primary,
+.live-gig .show-results > .button.primary {
+  background: var(--sun);
+  color: var(--pine);
+  border: 0;
+  box-shadow: none;
+}
+.live-gig .conducting > .button.primary:hover:not(:disabled),
+.live-gig .show-results > .button.primary:hover:not(:disabled) {
+  background: #ffdf6a;
+}
+.live-gig .conducting {
+  scroll-margin: 70px 0;
+}
+@media (min-width: 960px) {
+  .live-gig {
+    display: grid;
+    max-width: none;
+    grid-template-columns: minmax(0, 1.22fr) minmax(375px, 1fr);
+    grid-template-rows: repeat(6, auto) 1fr;
+    column-gap: 24px;
+    align-items: start;
+  }
+  .live-gig > * {
+    grid-column: 1;
+  }
+  .live-gig .conducting,
+  .live-gig .show-results,
+  .live-gig .performance-commentary {
+    grid-area: 1 / 2 / 8 / 3;
+    margin: 0;
+    padding-top: 0;
+  }
+  .live-gig .decision-grid,
+  .live-gig .decision-grid:has(> :last-child:nth-child(2)) {
+    grid-template-columns: 1fr;
+  }
+  .live-gig .decision-card {
+    display: grid;
+    grid-template-columns: 28px 1fr;
+    align-items: center;
+    gap: 2px 10px;
+    min-height: 70px;
+    padding: 12px 28px 12px 14px;
+  }
+  .live-gig .decision-card > svg {
+    grid-row: 1/3;
+    align-self: center;
+  }
+  .live-gig .decision-card small {
+    grid-column: 2;
+  }
+  .live-gig .live-setlist,
+  .live-gig .audience-controls,
+  .live-gig .live-bottom {
+    grid-column: 1/-1;
+  }
+  .live-gig .performance-commentary {
+    align-self: center;
+  }
+}

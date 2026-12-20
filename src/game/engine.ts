@@ -1,3 +1,5 @@
+import { applyEffects, effectText, storyFor, type Reply } from "./stories";
+import { crowdRequest, following, requestMet, type ShowPlan } from "./requests";
 import {
   assessSetlist,
   getBandAbility,
@@ -104,6 +106,7 @@ export interface GameState {
   rehearsal: RehearsalPlan;
   upgrades: { transport: number; kit: number; promotion: number };
   rehearsedWeek: number | null;
+  reply?: Reply;
   gameOver: null | { won: boolean; reason: string };
 }
 
@@ -571,6 +574,24 @@ export function getReadiness(
   };
 }
 
+export function answerBand(state: GameState, reply: Reply): GameState {
+  requirePlanning(state);
+  const story = storyFor(state.week);
+  if (state.gameOver || !story || state.reply || !["a", "b"].includes(reply))
+    throw new Error("This conversation is closed.");
+  const answer = story[reply];
+  const next = applyEffects(state, answer.effect);
+  if (next.bank < 0) throw new Error("Not enough in the band fund.");
+  if (next.reputation <= 0)
+    throw new Error("That would cost the band its reputation.");
+  return addEvent(
+    { ...next, reply },
+    answer.label,
+    answer.reply + " " + effectText(answer.effect),
+    "info",
+  );
+}
+
 export function rehearse(state: GameState): GameState {
   if (!playable(state)) return state;
   requirePlanning(state);
@@ -791,12 +812,7 @@ export function getGigAttendance(state: GameState, gig: Gig) {
 export function resolveGig(
   state: GameState,
   gigId: string,
-  choices: {
-    approach: "steady" | "bold" | "party";
-    cue: "tighten" | "solo" | "crowd";
-    finale: "classic" | "encore";
-    setlist?: string[];
-  },
+  choices: Omit<ShowPlan, "setlist"> & { setlist?: string[] },
 ): { state: GameState; result: GigResult } {
   if (!playable(state)) throw new Error("The game is over.");
   if (
@@ -873,8 +889,13 @@ export function resolveGig(
         : success
           ? "Success"
           : "Scrappy set";
+  const request = crowdRequest(gig);
+  const bonusFans =
+    success && requestMet(gig, { ...choices, setlist }) ? request.bonus : 0;
+  const tier = following(s.fans).current;
+  const door = success ? Math.round((gig.fee * tier.share) / 100) : 0;
   const pay = success
-    ? Math.round(gig.fee * (score >= 86 ? 1.12 : 0.9))
+    ? Math.round(gig.fee * (score >= 86 ? 1.12 : 0.9)) + door
     : outcome === "Scrappy set"
       ? Math.round(gig.fee * 0.35)
       : 0;
@@ -895,7 +916,9 @@ export function resolveGig(
     (choices.finale === "encore" && finale > 0 ? 5 : 0);
   const fansDelta = success
     ? Math.round(
-        (score >= 86 ? 28 : 15) * (1 + s.upgrades.promotion * 0.15) + fanBonus,
+        (score >= 86 ? 28 : 15) * (1 + s.upgrades.promotion * 0.15) +
+          fanBonus +
+          bonusFans,
       )
     : -Math.min(8, state.fans);
   const exertion =
@@ -941,6 +964,19 @@ export function resolveGig(
       ? `One or more tunes stretched the attending band’s ${bandAbility} ability. The setlist averaged ${repertoire.difficulty} difficulty, with penalties of ${repertoire.scorePenalty} score points and ${repertoire.moralePenalty} morale points.`
       : `The setlist difficulty of ${repertoire.difficulty} suited the attending band’s ${bandAbility} ability.`,
   );
+  if (door)
+    highlights.unshift(
+      `${tier.name} · £${door} extra on the door (${tier.share}% of the fee).`,
+    );
+  if (outcome !== "Cancelled") {
+    highlights.unshift(
+      bonusFans
+        ? `Crowd request nailed! ${request.tune.title} and “${request.call}” brought in ${bonusFans} extra fans.`
+        : success
+          ? `Crowd request missed. They wanted ${request.tune.title} and “${request.call}”.`
+          : "Crowd requests only earn extra fans at successful shows.",
+    );
+  }
   const result: GigResult = {
     id: `r${s.week}-${s.history.length + 1}`,
     gigId,
@@ -993,6 +1029,15 @@ export function resolveGig(
     `${gig.name} in ${gig.location}: ${outcome}. ${attendance} players, £${pay} paid, £${cost} travel costs.`,
     success ? "good" : "bad",
   );
+  const earned = following(s.fans).current;
+  if (earned.share > tier.share) {
+    s = addEvent(
+      s,
+      earned.name,
+      `You crossed ${earned.fans} fans! Successful shows now earn an extra ${earned.share}% of the fee while you keep that following.`,
+      "good",
+    );
+  }
   return { state: checkGameOver(s), result };
 }
 
@@ -1035,6 +1080,7 @@ export function advanceWeek(state: GameState): GameState {
       return { ...m, energy: clamp(m.energy + 12), morale: m.morale };
     }),
   };
+  delete s.reply;
   s = addEvent(
     s,
     "Weekly running costs",
@@ -1337,6 +1383,11 @@ export function loadGame(raw: string | null): GameState | null {
     )
       return null;
     if (x.rehearsedWeek !== null && x.rehearsedWeek !== x.week) return null;
+    if (
+      x.reply !== undefined &&
+      (!storyFor(x.week) || !["a", "b"].includes(x.reply))
+    )
+      return null;
     if (x.phase !== undefined && x.phase !== "planning" && x.phase !== "gigs")
       return null;
     const legacy = x.seasonWeeks === undefined;

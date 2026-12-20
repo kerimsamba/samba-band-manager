@@ -10,7 +10,8 @@
     "test": "node --import tsx --test src/game/engine.test.ts",
     "test:e2e": "playwright test",
     "format": "prettier --write src tests *.ts *.json index.html README.md docs/REVIEW.md",
-    "format:check": "prettier --check src tests *.ts *.json index.html README.md docs/REVIEW.md"
+    "format:check": "prettier --check src tests *.ts *.json index.html README.md docs/REVIEW.md",
+    "standalone": "npm run build && node scripts/standalone.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.0",

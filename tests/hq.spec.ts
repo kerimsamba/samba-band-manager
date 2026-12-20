@@ -110,3 +110,23 @@ test("desktop HQ keeps selected-building commands beside the map", async ({
   expect(run!.y + run!.height).toBeLessThan(1000);
   await page.screenshot({ path: testInfo.outputPath("hq-desktop.png") });
 });
+
+test("mobile: reply to the band, book from the diary and take a crowd request", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const play = page.getByRole("button", { name: "Finish weekly turn" });
+  await expect(play).toBeInViewport();
+  await page.getByRole("button", { name: /Take the slot/ }).click();
+  await expect(page.locator(".chat-result")).toContainText("+25 fans");
+  await page.locator(".booking button").first().click();
+  await page.reload();
+  await expect(page.locator(".booking button").first()).toHaveText("Booked");
+  await expect(page.locator(".chat-result")).toContainText("Take the slot");
+  await play.click();
+  await page.getByRole("button", { name: /Add Blue flight/ }).click();
+  await expect(page.locator(".request")).toContainText("✓ Blue flight");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Play next gig" }).click();
+  await expect(page.locator(".request")).toContainText("✓ Blue flight");
+});
