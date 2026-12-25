@@ -3,7 +3,7 @@
 There are two places for the 8-bar loops:
 
 - **`src/music`** is for recordings you may publish. This repository is public and `main` goes straight to the live site.
-- **`src/music/local`** is for everything else. Git ignores it, so those files only play on the computer they are on. A local file wins over a shared one at the same level.
+- **`src/music/local`** is for everything else. Git ignores it, so those files stay off GitHub and the live site. `npm run standalone` does put them inside `Samba Band Manager.html`, so don't share that file. A local file wins over a shared one at the same level.
 
 The game finds them the next time it is built or, while the dev server is running, straight away. Six live bateria loops are in use locally; [the notes](../../docs/bateria-loops.md) say where they came from.
 
