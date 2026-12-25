@@ -484,11 +484,11 @@ export class Stage {
     const fog = this.scene.fog as FogExp2;
     fog.color.copy(this.sky.horizon);
     // Looking back from high up, a whole street of haze would hide what they painted.
-    fog.density = this.mode === "hall" ? 0.0001 : (0.0115 - mood * 0.0075) * (this.mode === "result" ? 0.3 : 1);
+    fog.density = this.mode === "hall" ? 0.0001 : (0.0095 - mood * 0.0055) * (this.mode === "result" ? 0.3 : 1);
     const f = this.front();
     const { uSunWay, uSunInk, uLamp } = paint;
     this.sun.color.set("#cfd9e6").lerp(new Color(look.sun), mood);
-    this.sun.intensity = (0.35 + mood * 3.4) * (1 - look.night * 0.62) * hush;
+    this.sun.intensity = (0.75 + mood * 3) * (1 - look.night * 0.62) * hush;
     uSunInk.value.copy(this.sun.color).multiplyScalar(mood * (1 - look.night * 0.7) * hush);
     uLamp.value = this.mode === "hall" ? 0 : (0.25 + look.night * 6.5) * (0.5 + 0.5 * mood) * (1 - this.hush * 0.4);
     // The sun comes down the street behind the band.

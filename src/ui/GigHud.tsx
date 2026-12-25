@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { engine } from "../engine";
 import { CALL_IDS, CALLS, LEVELS, SECTION_INFO, TERRAIN, type CallId } from "../game/data";
 import { breakWindow, canCall, crowdShare, drifting, planCall, STAR_AT, terrainAt, type Landing } from "../game/live";
 import type { GigSession, Moment } from "../session";
 import { Icon } from "./bits";
+import { Markers } from "./markers";
 import { TerrainIcon } from "./terrain";
 import { UmbrellaClock } from "./Umbrella";
 import { useInset } from "./useInset";
@@ -66,7 +67,6 @@ export function GigHud({ session, seen, onSeen, onPause, watch }: Props) {
 
   /** Markers stay below the top bar, where they can be tapped. */
   const roof = useCallback(() => top.current?.getBoundingClientRect().bottom ?? 0, []);
-  const lost = drifting(live);
   const last = live.phrase + 1 >= live.gig.route.length;
   const choose = (call: CallId) => {
     session.choose(call);
@@ -150,15 +150,7 @@ export function GigHud({ session, seen, onSeen, onPause, watch }: Props) {
         </p>
       )}
       {stage === "count" && <Count session={session} />}
-      {lost.map((d) => (
-        <LostPlayer
-          key={`${live.phrase}-${d.player}`}
-          session={session}
-          id={d.player}
-          left={(d.until - live.tick) / (d.until - d.at)}
-          roof={roof}
-        />
-      ))}
+      <LostPlayers session={session} roof={roof} />
       {session.hushed && <Whistle session={session} />}
 
       <footer className="dock" ref={dock}>
@@ -276,33 +268,46 @@ function Count({ session }: { session: GigSession }) {
   return <p className="count" ref={ref} aria-hidden="true" />;
 }
 
-function LostPlayer({ session, id, left, roof }: { session: GigSession; id: number; left: number; roof: () => number }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  const player = session.live.band.players.find((p) => p.id === id)!;
-  useEffect(() => {
-    const place = () => {
-      const at = engine.stage?.project(id, 2.05);
-      if (!ref.current || !at) return;
-      const x = Math.max(36, Math.min(innerWidth - 36, at.x));
-      const y = Math.max(roof() + 94, Math.min(innerHeight - 60, at.y));
-      ref.current.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
-    };
-    place();
-    return engine.everyFrame(place);
-  }, [id, roof]);
-  return (
-    <button
-      ref={ref}
-      className="lost"
-      style={{ "--c": SECTION_INFO[player.section].color, "--left": left } as React.CSSProperties}
-      onPointerDown={() => session.cue(id)}
-      onClick={(e) => e.detail === 0 && session.cue(id)}
-      aria-label={`${player.name} has lost the beat. Cue them.`}
-    >
-      <span>!</span>
-      <em>{player.name}</em>
-    </button>
-  );
+function LostPlayers({ session, roof }: { session: GigSession; roof: () => number }) {
+  const { live } = session;
+  const buttons = useRef(new Map<number, HTMLButtonElement>());
+  const markers = useMemo(() => new Markers(), []);
+  const lost = drifting(live).sort((a, b) => a.at - b.at || a.player - b.player);
+  const place = useCallback(() => {
+    const marks = drifting(session.live)
+      .sort((a, b) => a.at - b.at || a.player - b.player)
+      .flatMap(({ player: id }) => {
+        const at = engine.stage?.project(id, 2.05);
+        return at ? [{ id, x: at.x, y: Math.max(roof() + 94, Math.min(innerHeight - 60, at.y)) }] : [];
+      });
+    for (const { id, x, y } of markers.place(marks, innerWidth)) {
+      const button = buttons.current.get(id);
+      if (button) button.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+    }
+  }, [session, roof, markers]);
+  // A new marker has to be in the right place the first time it's seen.
+  useLayoutEffect(place);
+  useEffect(() => engine.everyFrame(place), [place]);
+  return lost.map(({ player: id, at, until }) => {
+    const player = live.band.players.find((p) => p.id === id)!;
+    return (
+      <button
+        key={`${live.phrase}-${id}`}
+        ref={(b) => {
+          if (b) buttons.current.set(id, b);
+          else buttons.current.delete(id);
+        }}
+        className="lost"
+        style={{ "--c": SECTION_INFO[player.section].color, "--left": (until - live.tick) / (until - at) } as React.CSSProperties}
+        onPointerDown={() => session.cue(id)}
+        onClick={(e) => e.detail === 0 && session.cue(id)}
+        aria-label={`${player.name} has lost the beat. Cue them.`}
+      >
+        <span>!</span>
+        <em>{player.name}</em>
+      </button>
+    );
+  });
 }
 
 /** Four beats of silence, a ring closing in, and one chance to bring everyone back. */

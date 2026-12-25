@@ -489,9 +489,7 @@ button:disabled {
   text-align: left;
   color: #fff;
   background: linear-gradient(var(--c), var(--c)) top / 100% 4px no-repeat var(--glass);
-  transition:
-    transform 0.12s,
-    background-size 0.1s;
+  transition: transform 0.12s;
 }
 .hold {
   --c: #62c1fa;

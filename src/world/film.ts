@@ -151,11 +151,13 @@ export class Film {
         c *= 1. - smoothstep(.35, 1.05, r) * mix(.5, .38, uMood);
         c = AgXToneMapping(c);
         float l = dot(c, vec3(.2126, .7152, .0722));
-        // Cold and flat on a wet Tuesday; rich once the street comes alive.
-        vec3 cold = mix(vec3(l), c, .82) * vec3(.955, .995, 1.06);
+        // Cold and flat on a wet Tuesday; rich once the street comes alive. But the first splash of paint is the
+        // whole point, so whatever has colour in it already keeps it.
+        float colour = smoothstep(.05, .22, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)));
+        vec3 cold = mix(vec3(l), c, mix(.82, 1.6, colour)) * mix(vec3(.955, .995, 1.06), vec3(1.), colour);
         vec3 rich = mix(vec3(l), c, 1.5);
         c = mix(cold, rich, uMood);
-        vec3 s = smoothstep(vec3(0.), vec3(1.), c); c = mix(c, s, mix(.5, .85, uMood));
+        vec3 s = smoothstep(vec3(0.), vec3(1.), c); c = mix(c, s, mix(mix(.5, .8, colour), .85, uMood));
         l = saturate(dot(c, vec3(.2126, .7152, .0722)));
         c += (mix(vec3(-.004,.006,.016), vec3(.022,.008,-.02), smoothstep(.1, .8, l))) * mix(.8, 1.15, uMood);
         c = mix(c, vec3(l) * vec3(.9,.97,1.1), uHush * .35);
