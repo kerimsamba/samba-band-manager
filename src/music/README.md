@@ -1,5 +1,7 @@
 # Adding the recordings
 
+**25 Dec 2026 · [Live bateria handoff for Claude](../../docs/bateria-loops.md)** — six local WAVs are ready to try. The note covers file paths, level assignments, source times and the tested offline build.
+
 Put the 8-bar loops in this folder. The game finds them the next time it is built or, while the dev server is running, straight away.
 
 | Level | In the game     | What the arrangement should feel like |
