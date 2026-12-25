@@ -221,6 +221,7 @@ export class GigSession {
   }
   leave() {
     this.music.jam(null);
+    this.music.dropQueued();
     const at = this.music.ahead() + 0.05;
     for (const c of [this.cell, this.following]) if (c && c.end > at) this.music.stop(c, Math.max(at, c.start));
   }

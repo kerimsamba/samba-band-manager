@@ -90,6 +90,7 @@ test("mobile: a whole season, from a wet Tuesday to the Clyde", async ({ page })
   await page.getByRole("button", { name: "See how it ended" }).click();
   await expect(page.locator(".album li")).toHaveCount(6);
   await snap(page, "ending");
+  await expect(page.getByRole("button", { name: "Play another season" })).toBeInViewport({ ratio: 1 });
   const run = await saved(page);
   expect(run.phase).toBe("over");
   expect(run.players.length).toBeGreaterThan(8);
@@ -141,6 +142,14 @@ test("mobile: a lost player can be brought back by tapping them", async ({ page 
     live.drifts = [{ player: live.band.players[2].id, at: 0, until: 32, cued: false }];
   });
   const lost = page.getByRole("button", { name: /has lost the beat/ });
+  // Even on a sideways phone the marker stays clear of the top bar.
+  const usual = page.viewportSize()!;
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForTimeout(400);
+  const bar = (await page.locator(".gig-top").boundingBox())!;
+  expect((await lost.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+  await page.setViewportSize(usual);
+  await page.waitForTimeout(400);
   const box = (await lost.boundingBox())!;
   expect(box.width).toBeGreaterThanOrEqual(48);
   expect(box.height).toBeGreaterThanOrEqual(48);
@@ -214,7 +223,15 @@ test("mobile: nothing spills off the side of the screen", async ({ page }) => {
   expect(await fits()).toEqual([]);
   await page.getByRole("button", { name: "Start the season" }).click();
   await expect(call(page, "Hold it")).toBeVisible();
-  expect(await fits()).toEqual([]);
+  // Sideways phones and upright tablets have layouts of their own.
+  const usual = page.viewportSize()!;
+  for (const size of [usual, { width: 844, height: 390 }, { width: 820, height: 1180 }, { width: 360, height: 640 }]) {
+    await page.setViewportSize(size);
+    expect(await fits(), `${size.width} by ${size.height}`).toEqual([]);
+    const cut = await page.evaluate(() => [...document.querySelectorAll(".call")].filter((c) => c.scrollWidth > c.clientWidth + 1).length);
+    expect(cut, `cut-off calls at ${size.width} by ${size.height}`).toBe(0);
+  }
+  await page.setViewportSize(usual);
   await playGig(page);
   expect(await fits()).toEqual([]);
   await page.getByRole("button", { name: "Back to the hall" }).click();

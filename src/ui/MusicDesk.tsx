@@ -16,14 +16,20 @@ export function MusicDesk({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     let here = true;
     void music.unlock().then(async () => {
-      music.setRoom("street");
+      if (here) music.setRoom("street");
       for (let level = 1; level <= MAX_LEVEL && here; level++) {
         const loop = await music.load(level);
         if (here) put(loop);
       }
     });
+    // A file dropped just off target would otherwise open in place of the game.
+    const stay = (e: DragEvent) => e.preventDefault();
+    addEventListener("dragover", stay);
+    addEventListener("drop", stay);
     return () => {
       here = false;
+      removeEventListener("dragover", stay);
+      removeEventListener("drop", stay);
     };
   }, [music]);
 
@@ -34,6 +40,7 @@ export function MusicDesk({ onClose }: { onClose: () => void }) {
   const tryFile = async (level: number, file: File | undefined) => {
     if (!file) return;
     try {
+      await music.unlock();
       const loop = await music.fromFile(level, file.name, await file.arrayBuffer());
       music.replace(loop);
       put(loop);

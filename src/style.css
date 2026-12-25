@@ -462,7 +462,7 @@ button:disabled {
 }
 .calls {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 .call {
@@ -778,6 +778,23 @@ button:disabled {
 }
 .ending .row {
   width: 100%;
+}
+/* The way on stays in view when the panel is taller than the screen. */
+.result > :last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  box-shadow:
+    0 0 0 12px var(--white),
+    0 28px 0 12px var(--white);
+}
+.ending .row {
+  background: var(--white);
+}
+@media (max-height: 860px) {
+  .album img {
+    aspect-ratio: 16 / 9;
+  }
 }
 .ending .row > * {
   flex: 1 1 auto;
@@ -1371,6 +1388,22 @@ button:disabled {
   }
 }
 
+/* Upright tablets: meters above, calls below. */
+@media (max-width: 960px) and (min-height: 561px) {
+  .dock-body {
+    grid-template-columns: 1fr;
+  }
+  .meters {
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+}
+@media (pointer: coarse) {
+  .call kbd {
+    display: none;
+  }
+}
+
 /* Phones */
 @media (max-width: 760px) {
   .gig-top {
@@ -1420,6 +1453,10 @@ button:disabled {
   }
   .now {
     grid-template-columns: 74px 1fr;
+  }
+  .meters {
+    grid-template-columns: 1fr;
+    gap: 10px;
   }
   .calls {
     grid-template-columns: 1fr 1fr;
@@ -1498,13 +1535,13 @@ button:disabled {
     min-height: 52px;
   }
   .tagline {
-    font-size: 13px;
-    gap: 4px;
-    padding: 2px 3px 2px 6px;
+    font-size: 12.5px;
+    gap: 3px;
+    padding: 2px 3px 2px 5px;
   }
   .tagline b {
-    min-width: 22px;
-    padding: 1px 4px;
+    min-width: 19px;
+    padding: 1px 3px;
   }
   .choose.n2 {
     grid-template: 1fr 1fr / 1fr;
@@ -1574,6 +1611,18 @@ button:disabled {
   }
   .call-numbers {
     font-size: 12px;
+  }
+  .call-numbers b {
+    font-size: 16px;
+  }
+  .tagline {
+    font-size: 12px;
+    gap: 3px;
+    padding: 1px 2px 1px 5px;
+  }
+  .tagline b {
+    min-width: 18px;
+    padding: 1px 3px;
   }
   .choose.n2 {
     grid-template: 1fr / 1fr 1fr;

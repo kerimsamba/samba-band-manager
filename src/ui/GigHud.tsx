@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { engine } from "../engine";
 import { CALL_IDS, CALLS, LEVELS, SECTION_INFO, TERRAIN, type CallId } from "../game/data";
 import { breakWindow, canCall, crowdShare, drifting, planCall, STAR_AT, terrainAt, type Landing } from "../game/live";
@@ -53,6 +53,8 @@ export function GigHud({ session, seen, onSeen, onPause, watch }: Props) {
     });
   }, [watch, session, onSeen]);
 
+  /** Markers stay below the top bar, where they can be tapped. */
+  const roof = useCallback(() => top.current?.getBoundingClientRect().bottom ?? 0, []);
   const lost = drifting(live);
   const last = live.phrase + 1 >= live.gig.route.length;
   const choose = (call: CallId) => {
@@ -132,7 +134,13 @@ export function GigHud({ session, seen, onSeen, onPause, watch }: Props) {
       )}
       {stage === "count" && <Count session={session} />}
       {lost.map((d) => (
-        <LostPlayer key={`${live.phrase}-${d.player}`} session={session} id={d.player} left={(d.until - live.tick) / (d.until - d.at)} />
+        <LostPlayer
+          key={`${live.phrase}-${d.player}`}
+          session={session}
+          id={d.player}
+          left={(d.until - live.tick) / (d.until - d.at)}
+          roof={roof}
+        />
       ))}
       {session.hushed && <Whistle session={session} />}
 
@@ -251,7 +259,7 @@ function Count({ session }: { session: GigSession }) {
   return <p className="count" ref={ref} aria-hidden="true" />;
 }
 
-function LostPlayer({ session, id, left }: { session: GigSession; id: number; left: number }) {
+function LostPlayer({ session, id, left, roof }: { session: GigSession; id: number; left: number; roof: () => number }) {
   const ref = useRef<HTMLButtonElement>(null);
   const player = session.live.band.players.find((p) => p.id === id)!;
   useEffect(() => {
@@ -259,12 +267,12 @@ function LostPlayer({ session, id, left }: { session: GigSession; id: number; le
       const at = engine.stage?.project(id, 2.05);
       if (!ref.current || !at) return;
       const x = Math.max(36, Math.min(innerWidth - 36, at.x));
-      const y = Math.max(120, Math.min(innerHeight - 60, at.y));
+      const y = Math.max(roof() + 94, Math.min(innerHeight - 60, at.y));
       ref.current.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
     };
     place();
     return engine.everyFrame(place);
-  }, [id]);
+  }, [id, roof]);
   return (
     <button
       ref={ref}

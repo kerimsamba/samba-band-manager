@@ -86,11 +86,11 @@ export function App() {
         stage?.moment(m);
         for (const fn of watchers.current) fn(m);
         if (m.kind !== "finish") return;
-        // Let the last hit ring out before counting the money.
+        // Save at once, then let the last hit ring out before counting the money.
+        const done = finishGig(r, s.live);
+        keep(done);
         setTimeout(() => {
           if (engine.session !== s) return;
-          const done = finishGig(r, s.live);
-          keep(done);
           engine.session = null;
           stage?.result(reach(s.live));
           music.setRoom("hall");
@@ -133,6 +133,11 @@ export function App() {
     },
     [keep, startGig, showHall, showEnding],
   );
+  const openDesk = () => {
+    // Has to happen inside the click, or some browsers keep the sound off.
+    void engine.music.unlock();
+    setDialog("desk");
+  };
   const newSeason = () => void enter(newRun(crypto.getRandomValues(new Uint32Array(1))[0]));
 
   const act = useCallback(
@@ -194,9 +199,7 @@ export function App() {
   return (
     <>
       <canvas ref={canvas} aria-hidden="true" className={screen === "choose" ? "behind" : ""} />
-      {screen === "title" && (
-        <Title saved={run} onStart={newSeason} onContinue={() => run && void enter(run)} onDesk={() => setDialog("desk")} />
-      )}
+      {screen === "title" && <Title saved={run} onStart={newSeason} onContinue={() => run && void enter(run)} onDesk={openDesk} />}
       {screen === "gig" && session && (
         <GigHud key={session.id} session={session} seen={settings.seen} onSeen={onSeen} onPause={pause} watch={watch} />
       )}
@@ -207,9 +210,11 @@ export function App() {
           run={run}
           onBack={() => setScreen("hall")}
           onPick={(id) => {
+            const sound = engine.music.unlock();
             // Give the button a frame to react before the street is built.
             requestAnimationFrame(() =>
-              setTimeout(() => {
+              setTimeout(async () => {
+                await sound;
                 const next = chooseGig(run, id);
                 keep(next);
                 startGig(next);
@@ -235,10 +240,10 @@ export function App() {
             if (session) session.autoWhistle = autoWhistle;
           }}
           onClose={() => setDialog(null)}
-          onDesk={() => setDialog("desk")}
+          onDesk={openDesk}
           onRestart={() => {
             setDialog(null);
-            void engine.resume().then(() => run && startGig(run));
+            void engine.resume().then(() => run && (run.phase === "street" ? startGig(run) : enter(run)));
           }}
           onQuit={() => {
             setDialog(null);

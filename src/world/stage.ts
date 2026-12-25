@@ -477,7 +477,7 @@ export class Stage {
       shot = {
         look: [0, 0.95, -(rows - 1) * 0.81],
         from: [-0.08 + Math.sin(t * 0.12) * 0.04, 0.5, 1],
-        wide: 2.8 + rows * 0.32,
+        wide: this.camera.aspect < 0.8 ? 3.45 : 2.8 + rows * 0.32,
         tall: 1.5 + rows * 0.36,
       };
     } else if (this.mode === "result") {

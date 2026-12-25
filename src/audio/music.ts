@@ -27,6 +27,8 @@ export interface Cell {
   loop: Loop;
   gain: GainNode | null;
   sources: AudioBufferSourceNode[];
+  /** Silent from here on, for a break. */
+  mutedFrom?: number;
 }
 export interface Pulse {
   beat: number;
@@ -56,13 +58,15 @@ export class Music {
   /** Used when there is no audio device, or when a test wants to run fast. */
   private virtual: { at: number; since: number; speed: number } | null = null;
   private held = false;
+  /** Effects that are playing or lined up, and when each one starts. */
+  private queued = new Map<AudioBufferSourceNode, number>();
   private stall = { raw: -1, since: 0 };
   muted = false;
   /** Called when the system takes the audio away, for a phone call say. */
   onInterrupted: () => void = () => {};
 
-  constructor(speed?: number) {
-    if (speed) this.virtual = { at: 1, since: performance.now(), speed };
+  constructor(private fast?: number) {
+    if (fast) this.virtual = { at: 1, since: performance.now(), speed: fast };
     try {
       this.muted = localStorage.getItem(MUTE_KEY) === "1";
     } catch {
@@ -70,10 +74,14 @@ export class Music {
     }
   }
 
-  /** Must be called from a click or key press, or browsers keep the sound off. */
+  /**
+   * Must be called from a click or key press, or browsers keep the sound off. If an earlier try was blocked, this one
+   * can bring the sound back, which restarts the clock, so don't call it in the middle of a gig.
+   */
   async unlock(): Promise<void> {
-    if (this.virtual) return;
+    if (this.fast) return;
     if (!this.ctx) {
+      if (this.virtual) return;
       try {
         const ctx = new AudioContext({ latencyHint: "interactive" });
         const squash = new DynamicsCompressorNode(ctx, { threshold: -10, ratio: 4, attack: 0.004, release: 0.16 });
@@ -91,9 +99,21 @@ export class Music {
         return;
       }
     }
-    const ctx = this.ctx;
+    if (!(await this.wake()) || !this.virtual) return;
+    for (const cell of this.cells) for (const s of cell.sources) s.stop();
+    this.cells = [];
+    this.virtual = null;
+    this.smooth = null;
+    this.stall = { raw: -1, since: performance.now() / 1000 };
+  }
+  /** Start the audio device, or carry on in silence if it won't. */
+  private async wake(): Promise<boolean> {
+    const { ctx } = this;
+    if (!ctx) return false;
     await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 900))]);
-    if (ctx.state !== "running" && !this.held) this.useVirtualClock();
+    if (ctx.state === "running") return true;
+    if (!this.held) this.useVirtualClock();
+    return false;
   }
   private useVirtualClock() {
     if (this.virtual) return;
@@ -141,7 +161,7 @@ export class Music {
     this.held = false;
     if (this.virtual) this.virtual.since = performance.now();
     this.stall = { raw: -1, since: performance.now() / 1000 };
-    await this.unlock();
+    if (!this.virtual) await this.wake();
   }
   setMuted(muted: boolean) {
     this.muted = muted;
@@ -201,7 +221,7 @@ export class Music {
   }
   /** Turn an audio file into a loop, finding its length and tempo. */
   async fromFile(level: number, name: string, data: ArrayBuffer): Promise<Loop> {
-    if (!this.ctx) throw new Error("Turn the sound on first.");
+    if (!this.ctx) throw new Error("This device has no sound to play it through.");
     const buffer = await this.ctx.decodeAudioData(data);
     if (buffer.duration < 3) throw new Error(`${name} is too short to be eight bars.`);
     const heads = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
@@ -214,11 +234,15 @@ export class Music {
   load(level: number): Promise<Loop> {
     let loop = this.loops.get(level);
     if (!loop) {
-      loop = this.fetchLoop(level).then((l) => {
+      const fetched: Promise<Loop> = this.fetchLoop(level).then((l) => {
+        // Somebody may have tried a file in this slot while it was loading.
+        const now = this.loops.get(level)!;
+        if (now !== fetched) return now;
         this.ready.set(level, l);
         return l;
       });
-      this.loops.set(level, loop);
+      this.loops.set(level, fetched);
+      loop = fetched;
     }
     return loop;
   }
@@ -273,13 +297,15 @@ export class Music {
   stop(cell: Cell, at: number) {
     cell.end = Math.min(cell.end, at);
     if (cell.end <= cell.start) this.cells = this.cells.filter((c) => c !== cell);
-    if (!cell.gain) return;
-    cell.gain.gain.setValueAtTime(1, Math.max(0, at - 0.012));
-    cell.gain.gain.linearRampToValueAtTime(0, at);
+    if (cell.gain && at < (cell.mutedFrom ?? Infinity)) {
+      cell.gain.gain.setValueAtTime(1, Math.max(0, at - 0.012));
+      cell.gain.gain.linearRampToValueAtTime(0, at);
+    }
     for (const s of cell.sources) s.stop(at + 0.02);
   }
   /** Silence part of a cell, for a break. */
   mute(cell: Cell, from: number) {
+    cell.mutedFrom = from;
     cell.gain?.gain.setValueAtTime(1, Math.max(0, from - 0.01));
     cell.gain?.gain.linearRampToValueAtTime(0, from);
   }
@@ -296,7 +322,14 @@ export class Music {
     if (!this.ctx || !buffer || !this.master || this.virtual || this.held) return;
     const source = new AudioBufferSourceNode(this.ctx, { buffer, playbackRate: rate });
     source.connect(new GainNode(this.ctx, { gain })).connect(this.master);
-    source.start(Math.max(at, this.ctx.currentTime));
+    const when = Math.max(at, this.ctx.currentTime);
+    source.start(when);
+    this.queued.set(source, when);
+    source.onended = () => this.queued.delete(source);
+  }
+  /** Call off every effect that hasn't sounded yet. */
+  dropQueued() {
+    for (const [source, when] of this.queued) if (when > (this.ctx?.currentTime ?? 0)) source.stop();
   }
   /** One bar of the repinique asking a question, then one of the crowd counting in. */
   scheduleBreak(from: number, beat: number) {

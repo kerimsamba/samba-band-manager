@@ -12,6 +12,8 @@ export class Engine {
   stage: Stage | null = null;
   session: GigSession | null = null;
   paused = false;
+  /** Counts pauses, so a slow resume can tell that it is out of date. */
+  private pauses = 0;
   private onFrame = new Set<() => void>();
   private last = 0;
   private handle = 0;
@@ -45,14 +47,15 @@ export class Engine {
     return () => void this.onFrame.delete(fn);
   }
   pause() {
-    if (this.paused) return;
+    this.pauses++;
     this.paused = true;
     this.music.hold();
   }
   async resume() {
     if (!this.paused) return;
+    const at = this.pauses;
     await this.music.release();
-    this.paused = false;
+    if (at === this.pauses) this.paused = false;
   }
 }
 export const engine = new Engine();
