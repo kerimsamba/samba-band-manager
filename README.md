@@ -17,7 +17,7 @@ Keys: `1` to `4` for calls, `Space` for the whistle or a lost player, `P` to pau
 
 ## Adding the music
 
-The game has a slot for each of six 8-bar recordings and plays computer-made stand-ins until they arrive. Drop files into `src/music`, named by level. [src/music/README.md](src/music/README.md) has the details.
+The game has a slot for each of six 8-bar recordings and plays computer-made stand-ins until they arrive. Drop files into `src/music`, named by level, or into `src/music/local` if they aren't yours to publish. [src/music/README.md](src/music/README.md) has the details.
 
 ## Working on it
 

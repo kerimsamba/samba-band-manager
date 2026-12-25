@@ -1,8 +1,11 @@
 # Adding the recordings
 
-**25 Dec 2026 · [Live bateria handoff for Claude](../../docs/bateria-loops.md)** — six local WAVs are ready to try. The note covers file paths, level assignments, source times and the tested offline build.
+There are two places for the 8-bar loops:
 
-Put the 8-bar loops in this folder. The game finds them the next time it is built or, while the dev server is running, straight away.
+- **`src/music`** is for recordings you may publish. This repository is public and `main` goes straight to the live site.
+- **`src/music/local`** is for everything else. Git ignores it, so those files only play on the computer they are on. A local file wins over a shared one at the same level.
+
+The game finds them the next time it is built or, while the dev server is running, straight away. Six live bateria loops are in use locally; [the notes](../../docs/bateria-loops.md) say where they came from.
 
 | Level | In the game     | What the arrangement should feel like |
 | ----- | --------------- | ------------------------------------- |

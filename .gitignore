@@ -7,3 +7,5 @@ playwright-report/
 /Samba Social.html
 /Samba Band Manager.html
 .vercel
+# Recordings we can play but not publish
+/src/music/local/

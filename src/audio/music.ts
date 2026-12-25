@@ -4,7 +4,13 @@ import { BPM, EFFECTS, RATE, renderEffect, renderLoop, type Effect, type Rendere
 import SynthWorker from "./synth.worker?worker&inline";
 
 /** Anything dropped into src/music is picked up here when the game is built. */
-const FILES = import.meta.glob<string>("../music/*.{mp3,wav,ogg,m4a,aac,flac}", {
+const SHARED = import.meta.glob<string>("../music/*.{mp3,wav,ogg,m4a,aac,flac}", {
+  query: "?url",
+  import: "default",
+  eager: true,
+});
+/** Recordings for this computer only. Git ignores the folder, and vite.config.ts keeps it out of hosted builds. */
+const LOCAL = import.meta.glob<string>("../music/local/*.{mp3,wav,ogg,m4a,aac,flac}", {
   query: "?url",
   import: "default",
   eager: true,
@@ -37,7 +43,8 @@ export interface Pulse {
   level: number;
 }
 
-export const recordingFor = (level: number) => Object.entries(FILES).find(([path]) => levelFromName(path) === level);
+export const recordingFor = (level: number) =>
+  [...Object.entries(LOCAL), ...Object.entries(SHARED)].find(([path]) => levelFromName(path) === level);
 
 const MUTE_KEY = "sambaBandManager_muted";
 const LEAD = 0.06;

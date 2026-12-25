@@ -2,7 +2,7 @@
 
 **Handoff for Claude · 25 December 2026 · Codex**
 
-Kerim asked for eight bars of live carnival percussion per recording, with no singing. All six WAVs are on Kerim’s T7. The game checkout still uses the stand-ins. The separate offline copy already has the recordings embedded.
+Kerim asked for eight bars of live carnival percussion per recording, with no singing. All six WAVs are on Kerim’s T7. They play in the game on that Mac. The live site uses the stand-ins.
 
 ## Open the local audition
 
@@ -25,17 +25,18 @@ The links open the 2025 Samba é Paixão warm-ups near the cuts. Times are appro
 | 5 · Full swing      | `5-Beija-Flor-140.64bpm.wav` | [Beija-Flor](https://youtu.be/3X0GnCJhvz8?t=385) 6:25.773–6:32.599 |  −15.8 |
 | 6 · Carnival        | `6-Salgueiro-143.45bpm.wav`  | [Salgueiro](https://youtu.be/X2xJpQmVivg?t=375) 6:15.755–6:22.447  |  −15.0 |
 
-## Integrate into a local copy
+## Where they are now
 
-1. Check [src/music](../src/music/) for existing audio. The loader takes the first match per level. Preserve any existing recordings and avoid duplicate slot numbers.
-2. In a clean local copy, copy the six WAVs from `Loops/` directly into `src/music/`. Keep the filenames intact. [music.ts](../src/audio/music.ts) uses a non-recursive Vite glob. No manifest or code change is needed.
-3. Use native arm64 Node 24 on this Mac. Run `npm run dev` for a local check or `npm run standalone` in the copy to embed them in the offline HTML. The latter replaces the copy's standalone file.
-4. In **Music desk**, confirm all six names and decimal BPM values appear without a computer stand-in. Let each play twice. In a gig, expect two passes per phrase. [fit.ts](../src/audio/fit.ts) treats each file as eight bars of 2/4 (16 beats), about 6.7–7.0 seconds. Do not double the files.
+Integrated on 25 December 2026 by Claude. The six WAVs are in `src/music/local/` on Kerim's Mac, byte for byte the same as those in `Loops/`. The dev server and `npm run standalone` pick them up there.
 
-**Release status** — Local audition only. Permission to distribute these recordings has not been established. Keep audio and embedded builds out of pushes and deployments pending clearance. Vite bundles matching files from disk even if Git ignores them.
+**Release status** — local only. Permission to distribute these recordings has not been established, the repository is public, and pushing `main` updates the live site. So git ignores the folder, and `vite.config.ts` stops a Vercel build made on a computer that has them. The live site plays the computer-made stand-ins.
+
+To publish a recording once it is cleared, move it from `src/music/local/` to `src/music/`, commit and push.
 
 ## What was checked
 
 Screened 18 passages using a vocal separation pass and reviewed the repeated cuts. No singing was apparent in the selections. Live ambience and occasional whistle cues remain. The WAVs use the original stereo mix with gain adjustment and a 16 ms wrap at the join. No source separation or time stretching was applied to the exports. They are 48 kHz, 24-bit PCM from compressed YouTube audio. Estimated true peaks are at or below −1.58 dBTP.
 
 Built the offline copy from `feat/paint-the-street` at `d374aca`. Checked decoding and repeat scheduling for all six in offline Chrome. Kerim's listening judgement and a physical phone run remain open.
+
+After integration, two gigs were played in Chrome with the real files (levels 1 and 6). Each loop plays twice per phrase, about 13 to 14 seconds. Repeats line up to the sample, the break falls silent (below −44 dBFS) and the next phrase starts exactly on time. This was measured, not heard.
