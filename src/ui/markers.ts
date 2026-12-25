@@ -10,12 +10,18 @@ export const TALL = 96;
 /** How close a marker's middle can be to the side of the screen. */
 export const EDGE = 40;
 
+/** How finely to look for a free spot further down. */
+const STEP = 12;
+
 export class Markers {
   /** How far each marker was moved last time. */
   private moved = new Map<number, number>();
 
-  /** Marks in the order people got lost. The first stays over its player, and later ones step aside for it. */
-  place(marks: Mark[], width: number): Mark[] {
+  /**
+   * Marks in the order people got lost. The first stays over its player, and later ones step aside for it.
+   * If there's no room left above `floor` they share a spot, and the one behind shows when the front one is tapped.
+   */
+  place(marks: Mark[], width: number, floor: number): Mark[] {
     const done: Mark[] = [];
     for (const m of marks) {
       const x = Math.max(EDGE, Math.min(width - EDGE, m.x));
@@ -32,9 +38,10 @@ export class Markers {
           .sort((a, b) => cost(a) - cost(b));
         return at === undefined ? null : { ...m, x: at, y };
       };
-      // A phone has room for about three across, so start another row below.
-      const lowest = Math.max(m.y, ...done.map((d) => d.y));
-      done.push(spotAt(m.y) ?? spotAt(lowest + TALL) ?? { ...m, x });
+      // A phone has room for about three across, so look further down too, but never over the buttons.
+      let spot = spotAt(m.y);
+      for (let y = m.y + STEP; !spot && y <= floor; y += STEP) spot = spotAt(y);
+      done.push(spot ?? { ...m, x });
     }
     this.moved = new Map(done.map((d, i) => [d.id, d.x - marks[i].x]));
     return done;

@@ -65,8 +65,9 @@ export function GigHud({ session, seen, onSeen, onPause, watch }: Props) {
     };
   }, []);
 
-  /** Markers stay below the top bar, where they can be tapped. */
+  /** Markers stay between the top bar and the calls, where they can be tapped. */
   const roof = useCallback(() => top.current?.getBoundingClientRect().bottom ?? 0, []);
+  const floor = useCallback(() => dock.current?.getBoundingClientRect().top ?? innerHeight, []);
   const last = live.phrase + 1 >= live.gig.route.length;
   const choose = (call: CallId) => {
     session.choose(call);
@@ -150,7 +151,7 @@ export function GigHud({ session, seen, onSeen, onPause, watch }: Props) {
         </p>
       )}
       {stage === "count" && <Count session={session} />}
-      <LostPlayers session={session} roof={roof} />
+      <LostPlayers session={session} roof={roof} floor={floor} />
       {session.hushed && <Whistle session={session} />}
 
       <footer className="dock" ref={dock}>
@@ -268,7 +269,7 @@ function Count({ session }: { session: GigSession }) {
   return <p className="count" ref={ref} aria-hidden="true" />;
 }
 
-function LostPlayers({ session, roof }: { session: GigSession; roof: () => number }) {
+function LostPlayers({ session, roof, floor }: { session: GigSession; roof: () => number; floor: () => number }) {
   const { live } = session;
   const buttons = useRef(new Map<number, HTMLButtonElement>());
   const markers = useMemo(() => new Markers(), []);
@@ -280,11 +281,11 @@ function LostPlayers({ session, roof }: { session: GigSession; roof: () => numbe
         const at = engine.stage?.project(id, 2.05);
         return at ? [{ id, x: at.x, y: Math.max(roof() + 94, Math.min(innerHeight - 60, at.y)) }] : [];
       });
-    for (const { id, x, y } of markers.place(marks, innerWidth)) {
+    for (const { id, x, y } of markers.place(marks, innerWidth, floor())) {
       const button = buttons.current.get(id);
       if (button) button.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
     }
-  }, [session, roof, markers]);
+  }, [session, roof, floor, markers]);
   // A new marker has to be in the right place the first time it's seen.
   useLayoutEffect(place);
   useEffect(() => engine.everyFrame(place), [place]);
