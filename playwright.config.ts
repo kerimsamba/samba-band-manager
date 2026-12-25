@@ -1,45 +1,39 @@
+import { existsSync } from "node:fs";
 import { chromium, defineConfig, devices } from "@playwright/test";
-import fs from "node:fs";
 
-const chromePath =
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const bundledChromium = chromium.executablePath();
+const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const url = "http://127.0.0.1:5174";
 
 export default defineConfig({
   testDir: "./tests",
+  testMatch: "*.spec.ts",
   timeout: 45_000,
-  expect: { timeout: 5_000 },
+  expect: { timeout: 8_000 },
   fullyParallel: true,
+  // Every page draws a 3D street, so a few at a time.
+  workers: 3,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:5174",
-    trace: "retain-on-failure",
+    baseURL: url,
+    trace: "off",
     screenshot: "only-on-failure",
-    video: process.env.PW_VIDEO ? "retain-on-failure" : "off",
     launchOptions: {
-      executablePath: fs.existsSync(bundledChromium) ? undefined : chromePath,
-      args: process.env.PW_SOFTWARE
-        ? ["--disable-gpu", "--js-flags=--jitless"]
-        : [],
+      executablePath: existsSync(chromium.executablePath()) ? undefined : CHROME,
+      args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"],
     },
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 768 } } },
     {
       name: "mobile",
       grep: /mobile:/,
-      use: {
-        browserName: "chromium",
-        ...devices["iPhone 13"],
-        viewport: { width: 390, height: 844 },
-      },
+      use: { ...devices["iPhone 13"], browserName: "chromium", viewport: { width: 390, height: 844 } },
     },
   ],
   webServer: {
     command: "npm run dev -- --port 5174 --strictPort",
-    url: "http://127.0.0.1:5174",
+    url,
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,
   },

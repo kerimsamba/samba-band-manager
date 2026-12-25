@@ -1,1237 +1,267 @@
-import {
-  Activity,
-  ArrowRight,
-  AudioLines,
-  CalendarDays,
-  Check,
-  CheckCheck,
-  ChevronRight,
-  CircleHelp,
-  Download,
-  Drum,
-  Flag,
-  Heart,
-  LayoutDashboard,
-  MapPin,
-  Megaphone,
-  Music2,
-  Newspaper,
-  Play,
-  Plus,
-  Settings2,
-  ShieldCheck,
-  Sparkles,
-  Star,
-  TrendingUp,
-  Trophy,
-  Upload,
-  Users,
-  Wallet,
-  X,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import Band from "./components/Band";
-import Dialog from "./components/Dialog";
-import Finances from "./components/Finances";
-import Gigs from "./components/Gigs";
-import GigStage from "./components/GigStage";
-import LiveGig from "./components/LiveGig";
-import Repertoire from "./components/Repertoire";
-import HomeActions from "./components/HomeActions";
-import { Avatar, Empty, Meter, Tag } from "./components/ui";
-import type { GameState, Gig, Member } from "./game/engine";
-import {
-  advanceWeek,
-  answerBand,
-  SEASON_WEEKS,
-  CHRISTMAS_BUSK_ID,
-  finishPlanning,
-  isPlanning,
-  bookGig,
-  createGame,
-  getReadiness,
-  INSTRUMENTS,
-  loadGame,
-  recruit,
-  rehearse,
-  resolveGig,
-  setRehearsal,
-  trainMember,
-  unbookGig,
-  upgrade,
-} from "./game/engine";
-import { cx, money, SAVE_KEY } from "./game/format";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { engine } from "./engine";
+import { bandLevel, type Band } from "./game/band";
+import { SECTIONS } from "./game/data";
+import { reach } from "./game/live";
+import { chooseGig, finishGig, gigChoices, newRun, type Run } from "./game/run";
+import { photoOf } from "./photos";
+import { loadRun, saveRun } from "./game/save";
+import { GigSession, type Moment } from "./session";
+import { loadSettings, saveSettings, type Settings } from "./settings";
+import { Choose } from "./ui/Choose";
+import { Ending } from "./ui/Ending";
+import { GigHud } from "./ui/GigHud";
+import { Hall } from "./ui/Hall";
+import { MusicDesk } from "./ui/MusicDesk";
+import { Pause } from "./ui/Pause";
+import { Result } from "./ui/Result";
+import { Title } from "./ui/Title";
 
-const tabs = [
-  {
-    id: "overview",
-    name: "Clubhouse",
-    short: "Clubhouse",
-    icon: LayoutDashboard,
-  },
-  { id: "band", name: "The band", short: "Band", icon: Users },
-  { id: "gigs", name: "Gigs & calendar", short: "Gigs", icon: CalendarDays },
-  { id: "rehearsal", name: "Rehearsal room", short: "Rehearsal", icon: Drum },
-  { id: "finances", name: "Finances", short: "Finances", icon: Wallet },
-  { id: "news", name: "Band journal", short: "Journal", icon: Newspaper },
-];
-const planCopy = {
-  groove: ["Lock in the groove", "Build skill and tighten the rhythm section."],
-  showmanship: [
-    "Put on a show",
-    "Lift morale and bring more personality to the stage.",
-  ],
-  rest: ["Take a breather", "Recover energy before the next big performance."],
-};
+type Screen = "loading" | "title" | "gig" | "result" | "hall" | "choose" | "ending" | "broken";
 
-export default function App() {
-  const [game, setGame] = useState<GameState>(() => {
-    try {
-      return loadGame(localStorage.getItem(SAVE_KEY)) || createGame();
-    } catch {
-      return createGame();
-    }
-  });
-  const [page, setPage] = useState("overview");
-  const [reportOpen, setReportOpen] = useState(false);
-  const [gigsFilter, setGigsFilter] = useState("all");
-  const [toast, setToast] = useState("");
-  const [saveError, setSaveError] = useState(false);
-  const [modal, setModal] = useState<"help" | "settings" | "reset" | null>(
-    null,
-  );
-  const [selectedMember, setSelectedMember] = useState<Member | null>(null);
-  const [liveGig, setLiveGig] = useState<Gig | null>(null);
-  const [sound, setSound] = useState(false);
-  const importRef = useRef<HTMLInputElement>(null);
-  const liveMember = selectedMember
-    ? game.members.find((m) => m.id === selectedMember.id)
-    : null;
-  const due = game.gigs.filter((g) => g.booked && g.week <= game.week);
-  const upcoming = game.gigs.filter(
-    (g) => g.id !== CHRISTMAS_BUSK_ID || g.week <= game.week + 3,
-  );
-  const next =
-    due[0] ||
-    [...upcoming].filter((g) => g.booked).sort((a, b) => a.week - b.week)[0] ||
-    [...upcoming].sort((a, b) => a.week - b.week)[0];
-  const offerCount = game.gigs.filter((g) => !g.booked).length;
-  const averageSkill = Math.round(
-    game.members.reduce((n, m) => n + m.skill, 0) /
-      Math.max(game.members.length, 1),
-  );
-  const averageEnergy = Math.round(
-    game.members.reduce((n, m) => n + m.energy, 0) /
-      Math.max(game.members.length, 1),
-  );
-  const notify = (message: string) => setToast(message);
+/** The band you might have one day, for the title screen. */
+function dreamBand(): Band {
+  const order = [3, 2, 2, 3, 1, 0, 0, 1, 4, 5, 5, 4, 1, 0, 0, 1];
+  const players = order.map((s, i) => ({ id: i + 1, name: "", section: SECTIONS[s], skill: 5, trait: null, look: 37 + i * 431 }));
+  return { players, slots: players.map((p) => p.id), kit: [] };
+}
+
+export function App() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [screen, setScreen] = useState<Screen>("loading");
+  const [run, setRun] = useState<Run | null>(loadRun);
+  const [session, setSession] = useState<GigSession | null>(null);
+  const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [dialog, setDialog] = useState<"pause" | "desk" | null>(null);
+  const [notice, setNotice] = useState<{ text: string } | null>(null);
+  const watchers = useRef(new Set<(m: Moment) => void>());
+  const watch = useCallback((fn: (m: Moment) => void) => {
+    watchers.current.add(fn);
+    return () => void watchers.current.delete(fn);
+  }, []);
+
+  const showTitle = useCallback(() => {
+    engine.session?.leave();
+    engine.session = null;
+    engine.music.jam(null);
+    engine.stage?.setInset({});
+    engine.stage?.title(dreamBand());
+    setSession(null);
+    setScreen("title");
+  }, []);
+
   useEffect(() => {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(game));
-      setSaveError(false);
-    } catch {
-      setSaveError(true);
-    }
-  }, [game]);
-  useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(""), 4200);
-    return () => clearTimeout(id);
-  }, [toast]);
-  const act = (fn: (state: GameState) => GameState, message?: string) => {
-    try {
-      const nextState = fn(game);
-      setGame(nextState);
-      if (message) notify(message);
-    } catch (err) {
-      notify(
-        err instanceof Error
-          ? err.message
-          : "That action could not be completed.",
-      );
-    }
-  };
-  const go = (id: string) => {
-    setToast("");
-    setGigsFilter(id === "week" ? "week" : id === "offers" ? "offers" : "all");
-    setPage(id === "week" || id === "offers" ? "gigs" : id);
-    window.scrollTo({ top: 0, behavior: "instant" });
-  };
-  const startGig = (gig: Gig) => {
-    if (game.gameOver) return;
-    setToast("");
-    setGame(finishPlanning(game));
-    setLiveGig(gig);
-  };
-  const advance = () => {
-    if (due.length) {
-      startGig(due[0]);
-      return;
-    }
-    act((s) => advanceWeek(finishPlanning(s)));
-    setToast("");
-    window.scrollTo({ top: 0, behavior: "instant" });
-  };
-  const exportSave = () => {
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(game, null, 2)], { type: "application/json" }),
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `samba-social-week-${game.week}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    notify("Your band’s story is backed up.");
-  };
-  const resourceCards = (
-    <div className="stats-grid">
-      {[
-        {
-          label: "Band balance",
-          value: money(game.bank),
-          caption: "The keep-us-going fund",
-          icon: Wallet,
-          color: "purple",
-          detail: "In the bank",
-        },
-        {
-          label: "Our people",
-          value: String(game.members.length),
-          caption: `${game.members.filter((m) => m.status === "active").length} ready to make some noise`,
-          icon: Users,
-          color: "blue",
-          detail: "Band members",
-        },
-        {
-          label: "Reputation",
-          value: `${game.reputation}`,
-          caption:
-            game.reputation >= 60
-              ? "Word is getting around"
-              : "Making a name for ourselves",
-          icon: Star,
-          color: "orange",
-          detail: "/ 100",
-        },
-        {
-          label: "Band spirit",
-          value: `${game.morale}%`,
-          caption:
-            game.morale >= 65
-              ? "Good vibes in the group chat"
-              : "Time for a little encouragement",
-          icon: Heart,
-          color: "pink",
-          detail: game.morale >= 65 ? "Feeling good" : "Needs some love",
-        },
-      ].map((s) => (
-        <div className="stat-card" key={s.label}>
-          <div className="stat-top">
-            <span>{s.label}</span>
-            <span className={cx("stat-icon", s.color)}>
-              <s.icon size={17} />
-            </span>
-          </div>
-          <div className="stat-value">
-            {s.value}
-            <small>{s.detail}</small>
-          </div>
-          <div className="stat-caption">
-            {s.label === "Reputation" ? (
-              <TrendingUp size={13} />
-            ) : (
-              <span className="tiny-dot" />
-            )}
-            {s.caption}
-          </div>
-        </div>
-      ))}
-    </div>
+    let stop = () => {};
+    let here = true;
+    // Shop signs are painted with the same typeface, so wait for it, but not for long.
+    const font = document.fonts.load("700 42px 'Archivo Variable'").catch(() => {});
+    void Promise.race([font, new Promise((r) => setTimeout(r, 2500))]).then(() => {
+      if (!here || !canvas.current) return;
+      try {
+        stop = engine.start(canvas.current);
+        showTitle();
+      } catch (e) {
+        console.error(e);
+        setScreen("broken");
+      }
+    });
+    return () => {
+      here = false;
+      stop();
+    };
+  }, [showTitle]);
+
+  const keep = useCallback((next: Run) => {
+    setRun(next);
+    if (!saveRun(next)) setNotice({ text: "This browser won't save your season, so finish it in one go." });
+  }, []);
+
+  const startGig = useCallback(
+    (r: Run) => {
+      const { music, stage } = engine;
+      engine.session?.leave();
+      const s = new GigSession(r, music);
+      s.autoWhistle = settings.autoWhistle;
+      s.onMoment = (m) => {
+        stage?.moment(m);
+        for (const fn of watchers.current) fn(m);
+        if (m.kind !== "finish") return;
+        // Let the last hit ring out before counting the money.
+        setTimeout(() => {
+          if (engine.session !== s) return;
+          const done = finishGig(r, s.live);
+          keep(done);
+          engine.session = null;
+          stage?.result(reach(s.live));
+          music.setRoom("hall");
+          music.jam(bandLevel(done));
+          setSession(null);
+          setScreen("result");
+        }, 2600 / music.speed);
+      };
+      engine.session = s;
+      music.setRoom("street");
+      stage?.gig(s, r);
+      setSession(s);
+      setScreen("gig");
+    },
+    [keep, settings.autoWhistle],
   );
+  const showHall = useCallback((r: Run) => {
+    // Fetch the photographs now, so choosing a gig never opens on a blank page.
+    for (const g of gigChoices(r.stage)) new Image().src = photoOf(g.id);
+    engine.music.setRoom("hall");
+    engine.music.jam(bandLevel(r));
+    engine.stage?.hallScene(r);
+    setScreen("hall");
+  }, []);
+  const showEnding = useCallback((r: Run) => {
+    engine.music.setRoom("street");
+    engine.music.jam(bandLevel(r));
+    engine.stage?.ending(r, r.outcomes.at(-1)?.reach ?? []);
+    setScreen("ending");
+  }, []);
+  const enter = useCallback(
+    async (r: Run) => {
+      await engine.music.unlock();
+      // The first loop has to exist before the first call can be counted in.
+      await engine.music.load(bandLevel(r));
+      keep(r);
+      if (r.phase === "street") startGig(r);
+      else if (r.phase === "hall") showHall(r);
+      else showEnding(r);
+    },
+    [keep, startGig, showHall, showEnding],
+  );
+  const newSeason = () => void enter(newRun(crypto.getRandomValues(new Uint32Array(1))[0]));
+
+  const act = useCallback(
+    (fn: (r: Run) => Run) => {
+      if (!run) return false;
+      try {
+        const next = fn(run);
+        keep(next);
+        engine.stage?.setBand(next);
+        return true;
+      } catch (e) {
+        setNotice({ text: e instanceof Error ? e.message : "That didn't work." });
+        return false;
+      }
+    },
+    [run, keep],
+  );
+
+  // Hold everything while the menu is open, the tab is hidden or the phone is ringing.
+  const pause = useCallback(() => setDialog((d) => d ?? "pause"), []);
+  const inGig = screen === "gig";
+  useEffect(() => {
+    if (inGig && dialog) engine.pause();
+    else void engine.resume();
+  }, [inGig, dialog]);
+  useEffect(() => {
+    const hide = () => {
+      if (document.hidden && engine.session) pause();
+      if (engine.session) return;
+      if (document.hidden) engine.pause();
+      else void engine.resume();
+    };
+    engine.music.onInterrupted = () => engine.session && pause();
+    document.addEventListener("visibilitychange", hide);
+    return () => document.removeEventListener("visibilitychange", hide);
+  }, [pause]);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4500);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  const change = useCallback((s: Partial<Settings>) => {
+    setSettings((old) => {
+      const next = { ...old, ...s };
+      saveSettings(next);
+      return next;
+    });
+  }, []);
+  const onSeen = useCallback((tip: string) => {
+    setSettings((old) => {
+      if (old.seen.includes(tip)) return old;
+      const next = { ...old, seen: [...old.seen, tip] };
+      saveSettings(next);
+      return next;
+    });
+  }, []);
+
   return (
-    <div
-      className={cx(
-        "app-shell",
-        "rts-shell",
-        page === "overview" && "rts-overview",
+    <>
+      <canvas ref={canvas} aria-hidden="true" className={screen === "choose" ? "behind" : ""} />
+      {screen === "title" && (
+        <Title saved={run} onStart={newSeason} onContinue={() => run && void enter(run)} onDesk={() => setDialog("desk")} />
       )}
-    >
-      <a className="skip-link" href="#main-content">
-        Skip to game content
-      </a>
-      <div className="workspace">
-        <header className="mast">
-          <a
-            className="wordmark"
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              go("overview");
-            }}
-          >
-            <img src="/favicon.svg" alt="" width="44" height="44" />
-            <span>
-              Samba <em>Social</em>
-            </span>
-          </a>
-          <nav aria-label="Main navigation">
-            {tabs.map(({ id, name, short, icon: Icon }) => (
-              <button
-                key={id}
-                onClick={() => go(id)}
-                className="nav-item"
-                aria-label={name}
-                aria-current={page === id ? "page" : undefined}
-              >
-                <Icon size={18} />
-                <span>{short}</span>
-                {id === "gigs" && offerCount > 0 && <b>{offerCount}</b>}
-              </button>
-            ))}
-          </nav>
-          <div className="mast-actions">
-            <span>
-              {saveError ? (
-                "Save unavailable"
-              ) : (
-                <>
-                  <CheckCheck size={16} /> Saved
-                </>
-              )}
-            </span>
-            <button
-              aria-label="Open game guide"
-              onClick={() => setModal("help")}
-            >
-              <CircleHelp size={21} />
-            </button>
-            <button
-              aria-label="Open manager settings"
-              onClick={() => setModal("settings")}
-            >
-              <Settings2 size={20} />
-            </button>
-          </div>
-        </header>
-        <main
-          id="main-content"
-          className={page === "overview" ? undefined : "management-page"}
-        >
-          {page === "overview" ? (
-            <div className="club-line">
-              <div>
-                <div className="week-label">
-                  WEEK {String(game.week).padStart(2, "0")}{" "}
-                  <span>/ {SEASON_WEEKS}</span> <i />{" "}
-                  {game.gameOver
-                    ? "Season over"
-                    : isPlanning(game)
-                      ? "Planning"
-                      : due.length
-                        ? "Gig events"
-                        : "Week complete"}
-                </div>
-                <h1 aria-label="Your band HQ · Clyde City Samba">
-                  Clyde City Samba
-                </h1>
-              </div>
-              <div className="hq-resource-bar" aria-label="Band resources">
-                <div>
-                  <Wallet />
-                  <span>
-                    <small>Band balance</small>
-                    <strong>{money(game.bank)}</strong>
-                  </span>
-                </div>
-                <div>
-                  <Users />
-                  <span>
-                    <small>Players</small>
-                    <strong>
-                      {game.members.filter((m) => m.status === "active").length}
-                    </strong>
-                  </span>
-                </div>
-                <div>
-                  <Heart />
-                  <span>
-                    <small>Spirit</small>
-                    <strong>{game.morale}%</strong>
-                  </span>
-                </div>
-                <div>
-                  <Star />
-                  <span>
-                    <small>Reputation</small>
-                    <strong>{game.reputation}</strong>
-                  </span>
-                </div>
-                <div>
-                  <Megaphone />
-                  <span>
-                    <small>Fans</small>
-                    <strong>{game.fans.toLocaleString("en-GB")}</strong>
-                  </span>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="page-heading">
-              <div>
-                <div className="eyebrow">
-                  <span /> SEASON 01 <b>•</b> WEEK{" "}
-                  {String(game.week).padStart(2, "0")} <b> / {SEASON_WEEKS}</b>
-                </div>
-                <h1>
-                  {
-                    (
-                      {
-                        band: "Band roster",
-                        gigs: "Gigs & calendar",
-                        rehearsal: "Rehearsal room",
-                        finances: "Keep the good times funded.",
-                        news: "Band journal",
-                      } as Record<string, string>
-                    )[page]
-                  }
-                </h1>
-                <p>
-                  {
-                    (
-                      {
-                        band: "Choose a player to see their strengths or train them on another instrument.",
-                        gigs: "Compare fees, crowd requests and the chance of filling every part.",
-                        rehearsal:
-                          "Choose a focus, check the lineup and see which tunes are within reach.",
-                        finances:
-                          "Full drums, a full diary, and enough left over for the minibus.",
-                        news: "Your decisions, gig results and weekly expenses.",
-                      } as Record<string, string>
-                    )[page]
-                  }
-                </p>
-              </div>
-              <button
-                className="button primary advance"
-                onClick={advance}
-                disabled={!!game.gameOver}
-              >
-                {!isPlanning(game) && due.length ? (
-                  <>
-                    <Play size={16} />
-                    Play next gig
-                  </>
-                ) : (
-                  <>
-                    {isPlanning(game)
-                      ? "Finish weekly turn"
-                      : "Start next week"}
-                    <ArrowRight size={17} />
-                  </>
-                )}
-              </button>
-            </div>
-          )}
-          {page !== "overview" && !isPlanning(game) && !game.gameOver && (
-            <div className="phase-notice" role="status">
-              <CalendarDays size={20} />
-              <div>
-                <strong>Between weekly turns · Gig events</strong>
-                <p>
-                  {due.length
-                    ? `${due.length} booked ${due.length === 1 ? "gig remains" : "gigs remain"}. Play them when ready.`
-                    : "The week’s gig events are complete."}{" "}
-                  {game.week < SEASON_WEEKS
-                    ? `Management changes reopen in week ${game.week + 1}.`
-                    : "The season finishes after this week’s gigs."}
-                </p>
-              </div>
-            </div>
-          )}
-          {game.gameOver && (
-            <div className={cx("end-banner", game.gameOver.won && "won")}>
-              <Trophy />
-              <div>
-                <strong>
-                  {game.gameOver.won
-                    ? "A year of making music."
-                    : "The curtain falls."}
-                </strong>
-                <p>{game.gameOver.reason}</p>
-              </div>
-              <button className="button" onClick={() => setModal("reset")}>
-                Start a new story
-              </button>
-            </div>
-          )}
-          {saveError && (
-            <div className="warning-banner">
-              Your browser could not save this game.{" "}
-              <button onClick={exportSave}>Download a backup</button> before
-              closing.
-            </div>
-          )}
-          {page === "overview" && (
-            <HomeActions
-              game={game}
-              onNavigate={go}
-              onAdvance={advance}
-              onReply={(reply) => act((s) => answerBand(s, reply))}
-              onBook={(gig) =>
-                act(
-                  (s) => bookGig(s, gig.id),
-                  `${gig.name} booked for week ${gig.week}.`,
-                )
-              }
-              onRehearsal={(focus) =>
-                act((state) => setRehearsal(state, focus))
-              }
-              onRunRehearsal={() =>
-                act(
-                  rehearse,
-                  "Session complete. Check the band’s refreshed stats.",
-                )
-              }
-            />
-          )}
-          {page !== "overview" && resourceCards}
-          {page === "overview" && (
-            <details
-              className="band-report"
-              open={reportOpen}
-              onToggle={(event) => setReportOpen(event.currentTarget.open)}
-            >
-              <summary>
-                <Activity size={17} /> Band report{" "}
-                <span>Readiness, diary & latest news</span>
-                <ChevronRight size={17} />
-              </summary>
-              {reportOpen && (
-                <>
-                  {resourceCards}
-                  <div className="overview-grid">
-                    <section className="panel gig-hero">
-                      <div className="panel-head">
-                        <div className="section-title">
-                          <span className="live-dot" /> NEXT IN THE DIARY
-                        </div>
-                        <Tag tone="purple">{next?.type || "Rehearsal"}</Tag>
-                      </div>
-                      <div className="stage-wrap">
-                        <GigStage
-                          members={game.members.filter(
-                            (member) => member.status === "active",
-                          )}
-                          energy={game.morale}
-                          playing={!liveGig}
-                          mode={next ? "festival" : "rehearsal"}
-                        />
-                        <div className="stage-weather">
-                          ☀ <span>18° · Good vibes forecast</span>
-                        </div>
-                        <span className="stage-sticker">
-                          BRING THE
-                          <br />
-                          <b>NOISE!</b>
-                          <Sparkles size={20} />
-                        </span>
-                      </div>
-                      <div className="hero-details">
-                        <div>
-                          <div className="eyebrow purple-text">
-                            {next
-                              ? `WEEK ${next.week} · ${next.day.toUpperCase()}`
-                              : "THE REHEARSAL ROOM"}
-                          </div>
-                          <h2>{next?.name || "A little room. A big sound."}</h2>
-                          <p>
-                            <MapPin size={14} />
-                            {next?.location || "Glasgow, Scotland"}
-                            <span>•</span>
-                            {next
-                              ? `${next.capacity.toLocaleString()} crowd capacity`
-                              : "Your people, your rhythm"}
-                          </p>
-                        </div>
-                        {next && (
-                          <div className="gig-fee">
-                            <small>GIG FEE</small>
-                            <strong>{money(next.fee)}</strong>
-                          </div>
-                        )}
-                      </div>
-                      <div className="hero-footer">
-                        <div className="avatar-stack">
-                          {game.members.slice(0, 5).map((m) => (
-                            <Avatar key={m.id} member={m} />
-                          ))}
-                          <span>+{Math.max(0, game.members.length - 5)}</span>
-                        </div>
-                        <div className="ready-copy">
-                          <strong>
-                            {next
-                              ? `${getReadiness(game, next).expected} expected to play`
-                              : "Your band is waiting"}
-                          </strong>
-                          <small>
-                            {next
-                              ? `${Math.round(getReadiness(game, next).confidence)}% lineup confidence`
-                              : "Let’s build something special"}
-                          </small>
-                        </div>
-                        <button
-                          className="button primary"
-                          disabled={!!game.gameOver}
-                          onClick={() => {
-                            if (next?.booked && next.week <= game.week)
-                              startGig(next);
-                            else go("gigs");
-                          }}
-                        >
-                          {next?.booked && next.week <= game.week
-                            ? isPlanning(game)
-                              ? "Finish turn & play"
-                              : "Enter gig day"
-                            : "View gig calendar"}
-                          <ArrowRight size={16} />
-                        </button>
-                      </div>
-                    </section>
-                    <div className="overview-right">
-                      <section className="panel band-pulse">
-                        <div className="panel-head">
-                          <h3>In the pocket</h3>
-                          <AudioLines size={20} />
-                        </div>
-                        <p className="panel-subtitle">
-                          Your band’s pulse, at a glance.
-                        </p>
-                        <div className="pulse-row">
-                          <span>Musicianship</span>
-                          <strong>
-                            {averageSkill}
-                            <small> / 100</small>
-                          </strong>
-                          <Meter value={averageSkill} />
-                        </div>
-                        <div className="pulse-row">
-                          <span>Energy in the tank</span>
-                          <strong>
-                            {averageEnergy}
-                            <small> / 100</small>
-                          </strong>
-                          <Meter value={averageEnergy} color="lime" />
-                        </div>
-                        <div className="pulse-row">
-                          <span>Community following</span>
-                          <strong>
-                            {game.fans.toLocaleString()}
-                            <small> fans</small>
-                          </strong>
-                          <div className="mini-wave" aria-hidden="true">
-                            {[
-                              13, 19, 15, 25, 20, 29, 24, 37, 29, 40, 37, 49,
-                              43, 55, 49, 59, 54, 66, 62, 76, 65, 84, 73, 94,
-                            ].map((v, i) => (
-                              <i
-                                key={i}
-                                style={{
-                                  height: `${Math.min(100, v * (0.5 + game.reputation / 100))}%`,
-                                }}
-                              />
-                            ))}
-                          </div>
-                        </div>
-                        <div className="pulse-tip">
-                          <Sparkles size={17} />
-                          <span>
-                            {averageEnergy < 55
-                              ? "Energy is low. Fatigue affects performance and attendance."
-                              : "A tight groove and happy people. That’s where the good stuff starts."}
-                          </span>
-                        </div>
-                      </section>
-                      <section className="rehearsal-promo">
-                        <span className="promo-note">
-                          <Music2 size={54} />
-                        </span>
-                        <Tag>MAKE IT CLICK</Tag>
-                        <h3>
-                          One band.
-                          <br />A whole lot of rhythm.
-                        </h3>
-                        <p>Groove, showmanship, or a week to recover.</p>
-                        <button onClick={() => go("rehearsal")}>
-                          View rehearsal room <ArrowRight size={16} />
-                        </button>
-                      </section>
-                    </div>
-                  </div>
-                  <div className="bottom-grid">
-                    <section className="panel opportunities">
-                      <div className="panel-head">
-                        <h3>
-                          Good things on the horizon{" "}
-                          <span className="count">
-                            {game.gigs.filter((g) => !g.booked).length}
-                          </span>
-                        </h3>
-                        <button
-                          className="text-button"
-                          onClick={() => go("gigs")}
-                        >
-                          All gigs <ArrowRight size={14} />
-                        </button>
-                      </div>
-                      {game.gigs
-                        .filter((g) => !g.booked)
-                        .slice(0, 3)
-                        .map((gig, index) => (
-                          <button
-                            key={gig.id}
-                            className="opportunity-row"
-                            onClick={() => go("gigs")}
-                          >
-                            <span className={cx("event-art", `art-${index}`)}>
-                              {index === 0 ? (
-                                <Flag />
-                              ) : index === 1 ? (
-                                <Music2 />
-                              ) : (
-                                <Sparkles />
-                              )}
-                            </span>
-                            <span className="opportunity-info">
-                              <strong>{gig.name}</strong>
-                              <small>
-                                {gig.location} · Week {gig.week}
-                              </small>
-                            </span>
-                            <span className="opportunity-price">
-                              {money(gig.fee)}
-                              <small>{gig.type}</small>
-                            </span>
-                            <ChevronRight size={17} />
-                          </button>
-                        ))}
-                      {!game.gigs.some((g) => !g.booked) && (
-                        <Empty>
-                          All booked up. Next week brings fresh opportunities.
-                        </Empty>
-                      )}
-                    </section>
-                    <section className="panel journal-preview">
-                      <div className="panel-head">
-                        <h3>Heard in the group chat</h3>
-                        <button
-                          className="text-button"
-                          onClick={() => go("news")}
-                        >
-                          See all <ArrowRight size={14} />
-                        </button>
-                      </div>
-                      {game.events.slice(0, 3).map((event, i) => (
-                        <div className="journal-snippet" key={event.id}>
-                          <span className={cx("journal-icon", event.type)}>
-                            {i === 0 ? (
-                              <Megaphone size={17} />
-                            ) : event.type === "bad" ? (
-                              <Activity size={17} />
-                            ) : (
-                              <Music2 size={17} />
-                            )}
-                          </span>
-                          <div>
-                            <strong>{event.title}</strong>
-                            <p>{event.text}</p>
-                            <small>WEEK {event.week}</small>
-                          </div>
-                        </div>
-                      ))}
-                    </section>
-                  </div>
-                </>
-              )}
-            </details>
-          )}
-          {page === "band" && (
-            <Band
-              game={game}
-              onSelect={setSelectedMember}
-              onRecruit={(kind) =>
-                act(
-                  (s) => recruit(s, kind),
-                  "Fresh faces in the rehearsal room. Welcome to the band!",
-                )
-              }
-            />
-          )}
-          {page === "gigs" && (
-            <Gigs
-              key={gigsFilter}
-              initialFilter={gigsFilter}
-              game={game}
-              onBook={(id) =>
-                act(
-                  (s) => bookGig(s, id),
-                  "It’s in the diary. Time to make it a good one.",
-                )
-              }
-              onUnbook={(id) =>
-                act((s) => unbookGig(s, id), "Booking released.")
-              }
-              onPlay={startGig}
-            />
-          )}
-          {page === "rehearsal" && (
-            <div className="rehearsal-layout">
-              <section className="panel">
-                <div className="panel-head">
-                  <h3>This week’s rehearsal</h3>
-                  <Tag tone="purple">WEEK {game.week}</Tag>
-                </div>
-                <div className="rehearsal-scene">
-                  <GigStage
-                    members={game.members.filter(
-                      (member) => member.status === "active",
-                    )}
-                    mode="rehearsal"
-                    energy={game.morale}
-                    playing={!liveGig}
-                    compact
-                  />
-                </div>
-                <div className="rehearsal-options">
-                  {(["groove", "showmanship", "rest"] as const).map(
-                    (plan, i) => (
-                      <button
-                        key={plan}
-                        aria-pressed={game.rehearsal === plan}
-                        className={cx(
-                          "plan-card",
-                          game.rehearsal === plan && "selected",
-                        )}
-                        disabled={!!game.gameOver || !isPlanning(game)}
-                        onClick={() => act((s) => setRehearsal(s, plan))}
-                      >
-                        <span className="plan-icon">
-                          {i === 0 ? (
-                            <AudioLines />
-                          ) : i === 1 ? (
-                            <Sparkles />
-                          ) : (
-                            <Heart />
-                          )}
-                        </span>
-                        <span>
-                          <strong>{planCopy[plan][0]}</strong>
-                          <small>{planCopy[plan][1]}</small>
-                        </span>
-                        <span className="radio-mark">
-                          {game.rehearsal === plan && <Check size={13} />}
-                        </span>
-                      </button>
-                    ),
-                  )}
-                </div>
-                <div className="panel-action">
-                  <span>
-                    {game.rehearsedWeek === game.week
-                      ? "A good session. The band is feeling it."
-                      : "One session per week · Hall and tutor: £80"}
-                  </span>
-                  <button
-                    className="button primary"
-                    disabled={
-                      !!game.gameOver ||
-                      game.rehearsedWeek === game.week ||
-                      !isPlanning(game) ||
-                      game.bank < 80
-                    }
-                    onClick={() =>
-                      act(
-                        rehearse,
-                        "Session complete. Check the band’s refreshed stats.",
-                      )
-                    }
-                  >
-                    <Drum size={17} />
-                    {game.rehearsedWeek === game.week
-                      ? "Session complete"
-                      : "Run rehearsal · £80"}
-                  </button>
-                </div>
-              </section>
-              <section className="panel coaching-panel">
-                <div className="panel-head">
-                  <h3>Give everyone a part</h3>
-                  <Users size={20} />
-                </div>
-                <p>
-                  Instrument balance matters as much as headcount. Cross-train
-                  players to cover gaps in your lineup.
-                </p>
-                {INSTRUMENTS.map((inst) => {
-                  const players = game.members.filter(
-                    (m) => m.instrument === inst,
-                  );
-                  return (
-                    <div className="instrument-row" key={inst}>
-                      <span>{inst}</span>
-                      <div className="instrument-dots">
-                        {players.map((m) => (
-                          <i key={m.id} style={{ background: m.color }} />
-                        ))}
-                      </div>
-                      <strong>{players.length}</strong>
-                    </div>
-                  );
-                })}
-                <button
-                  className="button secondary full"
-                  onClick={() => go("band")}
-                >
-                  Develop a player <ArrowRight size={16} />
-                </button>
-                <div className="note-card">
-                  <ShieldCheck size={22} />
-                  <p>
-                    Players in training sit out gigs. Keep enough depth in your
-                    rhythm section before starting a new course.
-                  </p>
-                </div>
-              </section>
-              <section className="panel repertoire-panel">
-                <Repertoire week={game.week} members={game.members} />
-              </section>
-            </div>
-          )}
-          {page === "finances" && (
-            <Finances
-              game={game}
-              onUpgrade={(kind) =>
-                act(
-                  (s) => upgrade(s, kind),
-                  "A little investment. A bigger future for the band.",
-                )
-              }
-            />
-          )}
-          {page === "news" && (
-            <section className="panel full-journal">
-              <div className="panel-head">
-                <h3>The Clyde City chronicles</h3>
-                <Tag>{game.events.length} moments</Tag>
-              </div>
-              {game.events.map((event) => (
-                <div className="full-event" key={event.id}>
-                  <div className="event-week">
-                    WEEK<strong>{String(event.week).padStart(2, "0")}</strong>
-                  </div>
-                  <span className={cx("journal-icon", event.type)}>
-                    {event.type === "good" ? (
-                      <Sparkles size={20} />
-                    ) : event.type === "bad" ? (
-                      <Activity size={20} />
-                    ) : (
-                      <Megaphone size={20} />
-                    )}
-                  </span>
-                  <div>
-                    <h3>{event.title}</h3>
-                    <p>{event.text}</p>
-                  </div>
-                </div>
-              ))}
-            </section>
-          )}
-          <footer className="page-footer">
-            <span>
-              <Drum size={14} /> Samba Social
-            </span>
-            <span>
-              CLYDE CITY SAMBA <b>✳</b> GLASGOW
-            </span>
-          </footer>
-        </main>
-      </div>
-      {toast && (
-        <div className="toast" role="status">
-          <CheckCheck size={19} />
-          {toast}
-          <button
-            onClick={() => setToast("")}
-            aria-label="Dismiss notification"
-          >
-            <X size={15} />
-          </button>
-        </div>
+      {screen === "gig" && session && (
+        <GigHud key={session.id} session={session} seen={settings.seen} onSeen={onSeen} onPause={pause} watch={watch} />
       )}
-      {modal && (
-        <Dialog
-          title={
-            modal === "help"
-              ? "Your band. Your beat."
-              : modal === "reset"
-                ? "Start a new band story?"
-                : "The manager’s desk"
-          }
-          onClose={() => setModal(null)}
-        >
-          {modal === "help" ? (
-            <>
-              <p className="dialog-intro">
-                Manage a community samba band through{" "}
-                <strong>52 weekly turns.</strong> Keep the band together, build
-                a repertoire, and play the gigs in your diary.
-              </p>
-              <div className="help-steps">
-                {[
-                  [
-                    "01",
-                    "Get the band ready",
-                    "Each weekly turn gives you one rehearsal to develop skill, lift morale or recover energy. Recruit and cross-train to cover every instrument.",
-                  ],
-                  [
-                    "02",
-                    "Build your diary",
-                    "Book gigs that match your lineup. Each player can fill only one instrument role. Attendance is a forecast, never a promise. The Glasgow Christmas busk is a fixed booking in week 52.",
-                  ],
-                  [
-                    "03",
-                    "Put on a show",
-                    "Choose two or three unlocked tunes for a 20–60 second set, then pick your approach and make two live conducting decisions. Arrangements above the playing band’s skill reduce score and morale.",
-                  ],
-                  [
-                    "04",
-                    "Win a following",
-                    "Play the requested tune and make the matching call at a successful show for extra fans. At 200, 400, 800 and 1,400 fans, earn an extra 5%, 10%, 15% or 20% of the advertised fee on successful shows. Check the band chat every four weeks for optional decisions.",
-                  ],
-                  [
-                    "05",
-                    "Keep the wheels turning",
-                    "Finish your weekly planning turn to lock your decisions. Play booked gigs as events between turns, then open next week for changes. Costs, recovery and life events roll forward. Keep funds above £0, reputation above 0 and at least 12 active players.",
-                  ],
-                ].map(([n, title, text]) => (
-                  <div key={n}>
-                    <b>{n}</b>
-                    <span>
-                      <strong>{title}</strong>
-                      <p>{text}</p>
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <button
-                className="button primary full"
-                onClick={() => setModal(null)}
-              >
-                Let’s make some noise <ArrowRight size={16} />
-              </button>
-            </>
-          ) : modal === "reset" ? (
-            <>
-              <p>
-                This replaces the current season. Download a backup first if
-                you’d like to keep it.
-              </p>
-              <button className="button secondary full" onClick={exportSave}>
-                <Download size={17} /> Back up this season
-              </button>
-              <button
-                className="button danger full"
-                onClick={() => {
-                  setGame(createGame(Date.now()));
-                  setModal(null);
-                  go("overview");
-                  notify("A new band. A new beginning.");
-                }}
-              >
-                Start fresh
-              </button>
-            </>
-          ) : (
-            <>
-              <p>
-                Your season saves automatically in this browser. Take a backup
-                to move it to another device.
-              </p>
-              <button className="settings-row" onClick={exportSave}>
-                <Download />
-                <span>
-                  <strong>Download save</strong>
-                  <small>Keep your band’s story safe</small>
-                </span>
-                <ChevronRight />
-              </button>
-              <button
-                className="settings-row"
-                onClick={() => importRef.current?.click()}
-              >
-                <Upload />
-                <span>
-                  <strong>Restore a save</strong>
-                  <small>Import a Samba Social v2 backup</small>
-                </span>
-                <ChevronRight />
-              </button>
-              <input
-                type="file"
-                accept=".json,application/json"
-                ref={importRef}
-                hidden
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  try {
-                    const loaded = loadGame(await file.text());
-                    if (!loaded)
-                      throw new Error(
-                        "This is not a valid Samba Social v2 save.",
-                      );
-                    setGame(loaded);
-                    setModal(null);
-                    notify(
-                      "Welcome back. Your band is right where you left it.",
-                    );
-                  } catch (err) {
-                    notify(
-                      err instanceof Error
-                        ? err.message
-                        : "Unable to read this save.",
-                    );
-                  }
-                  e.target.value = "";
-                }}
-              />
-              <button
-                className="settings-row"
-                onClick={() => setModal("reset")}
-              >
-                <Flag />
-                <span>
-                  <strong>New season</strong>
-                  <small>Start again with a fresh band</small>
-                </span>
-                <ChevronRight />
-              </button>
-              <div className="note-card">
-                <ShieldCheck />
-                <p>
-                  The original game uses a separate save.{" "}
-                  <a
-                    className="classic-link"
-                    href={
-                      location.protocol === "file:"
-                        ? "./docs/original.html"
-                        : "/classic/"
-                    }
-                  >
-                    Play the classic version
-                  </a>
-                </p>
-              </div>
-            </>
-          )}
-        </Dialog>
-      )}
-      {liveMember && (
-        <Dialog
-          title="A face behind the rhythm"
-          onClose={() => setSelectedMember(null)}
-        >
-          <div className="member-profile">
-            <Avatar member={liveMember} size="large" />
-            <div>
-              <h2>{liveMember.name}</h2>
-              <p>
-                {liveMember.instrument}
-                {liveMember.secondary ? ` · also ${liveMember.secondary}` : ""}
-              </p>
-              <Tag tone="purple">{liveMember.trait}</Tag>
-            </div>
-          </div>
-          <div className="profile-stats">
-            {[
-              ["Skill", liveMember.skill],
-              ["Reliability", liveMember.reliability],
-              ["Energy", liveMember.energy],
-              ["Morale", liveMember.morale],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <span>{label}</span>
-                <strong>{value}</strong>
-                <Meter value={Number(value)} />
-              </div>
-            ))}
-          </div>
-          <div className="note-card">
-            <Activity />
-            <p>
-              {liveMember.status === "active"
-                ? "Ready for the next gig. Reliability influences attendance; energy and skill influence the show."
-                : `${liveMember.status === "training" ? "Learning a new instrument" : "Recovering from an injury"}. ${liveMember.statusWeeks} weeks remaining.`}
-            </p>
-          </div>
-          <h3>Learn a new instrument</h3>
-          <p className="muted small">
-            Training takes this player out of the gig lineup temporarily. Their
-            existing instrument stays in the toolkit.
-          </p>
-          <div className="training-buttons">
-            {INSTRUMENTS.filter(
-              (i) => i !== liveMember.instrument && i !== liveMember.secondary,
-            ).map((inst) => (
-              <button
-                className="button secondary"
-                key={inst}
-                disabled={
-                  liveMember.status !== "active" ||
-                  !!game.gameOver ||
-                  !isPlanning(game)
-                }
-                onClick={() =>
-                  act(
-                    (s) => trainMember(s, liveMember.id, inst),
-                    `${liveMember.name.split(" ")[0]} is learning ${inst}.`,
-                  )
-                }
-              >
-                <Plus size={14} />
-                {inst}
-              </button>
-            ))}
-          </div>
-        </Dialog>
-      )}
-      {liveGig && (
-        <LiveGig
-          gig={liveGig}
-          game={game}
-          sound={sound}
-          setSound={setSound}
-          onClose={() => {
-            const finished = game.history.some(
-              (result) => result.gigId === liveGig.id,
+      {screen === "result" && run && <Result run={run} onNext={() => (run.phase === "over" ? showEnding(run) : showHall(run))} />}
+      {screen === "hall" && run && <Hall run={run} act={act} onReady={() => setScreen("choose")} onPause={pause} />}
+      {screen === "choose" && run && (
+        <Choose
+          run={run}
+          onBack={() => setScreen("hall")}
+          onPick={(id) => {
+            // Give the button a frame to react before the street is built.
+            requestAnimationFrame(() =>
+              setTimeout(() => {
+                const next = chooseGig(run, id);
+                keep(next);
+                startGig(next);
+              }),
             );
-            setLiveGig(null);
-            if (finished) {
-              go("overview");
-              if (!game.gameOver)
-                notify(
-                  due.length
-                    ? "Gig finished. Continue the remaining events when ready."
-                    : `Week ${game.week} is finished. Open next week to make changes.`,
-                );
-            }
-          }}
-          onResolve={(choices) => {
-            const resolved = resolveGig(game, liveGig.id, choices);
-            setGame(resolved.state);
-            return resolved.result;
           }}
         />
       )}
-    </div>
+      {screen === "ending" && run && <Ending run={run} onAgain={newSeason} onTitle={showTitle} />}
+      {screen === "broken" && (
+        <main className="broken card">
+          <h1>This needs 3D graphics</h1>
+          <p>The browser has WebGL switched off or can't run it. Turn on hardware acceleration in its settings, or try another browser.</p>
+        </main>
+      )}
+
+      {dialog === "pause" && (
+        <Pause
+          inGig={inGig}
+          autoWhistle={settings.autoWhistle}
+          onAutoWhistle={(autoWhistle) => {
+            change({ autoWhistle });
+            if (session) session.autoWhistle = autoWhistle;
+          }}
+          onClose={() => setDialog(null)}
+          onDesk={() => setDialog("desk")}
+          onRestart={() => {
+            setDialog(null);
+            void engine.resume().then(() => run && startGig(run));
+          }}
+          onQuit={() => {
+            setDialog(null);
+            void engine.resume().then(showTitle);
+          }}
+        />
+      )}
+      {dialog === "desk" && (
+        <MusicDesk
+          onClose={() => {
+            setDialog(null);
+            if (screen === "hall" && run) {
+              engine.music.setRoom("hall");
+              engine.music.jam(bandLevel(run));
+            } else engine.music.jam(null);
+          }}
+        />
+      )}
+      {notice && (
+        <p className="notice" role="alert">
+          {notice.text}
+        </p>
+      )}
+    </>
   );
 }
