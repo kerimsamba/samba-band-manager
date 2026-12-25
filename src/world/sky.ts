@@ -58,8 +58,8 @@ export class Sky {
             grey *= mix(vec3(1.), vec3(.13,.16,.25), uNight);
             vec3 clear = mix(uLow, uMiddle, smoothstep(0., .2, h)); clear = mix(clear, uTop, smoothstep(.12, .62, h));
             // The sun comes up at the end of the street, behind the band.
-            float sun = max(0., dot(d, normalize(vec3(.05, .13, -1.))));
-            clear += uSun * (pow(sun, 420.) * 2.2 + pow(sun, 22.) * .5 + pow(sun, 4.) * .16) * mix(1., .45, uNight);
+            float sun = max(0., dot(d, normalize(vec3(.05, .27, -1.))));
+            clear += uSun * (smoothstep(.9992, .9999, sun) * 6. + pow(sun, 1400.) * 2.4 + pow(sun, 160.) * .55 + pow(sun, 24.) * .22 + pow(sun, 5.) * .08) * mix(1., .3, uNight);
             float wisps = smoothstep(.5, .85, cloud) * (1. - smoothstep(.4, .9, h));
             clear = mix(clear, mix(uLow, vec3(1.), .35) * mix(1., .4, uNight), wisps * .5);
             float star = step(.9975, hash(floor(d.xy * 190. + d.z * 70.))) * uNight * smoothstep(.12, .5, h);

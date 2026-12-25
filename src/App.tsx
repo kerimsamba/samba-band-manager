@@ -16,6 +16,7 @@ import { MusicDesk } from "./ui/MusicDesk";
 import { Pause } from "./ui/Pause";
 import { Result } from "./ui/Result";
 import { Title } from "./ui/Title";
+import { loadAssets } from "./world/assets";
 
 type Screen = "loading" | "title" | "gig" | "result" | "hall" | "choose" | "ending" | "broken";
 
@@ -55,16 +56,18 @@ export function App() {
     let here = true;
     // Shop signs are painted with the same typeface, so wait for it, but not for long.
     const font = document.fonts.load("700 42px 'Archivo Variable'").catch(() => {});
-    void Promise.race([font, new Promise((r) => setTimeout(r, 2500))]).then(() => {
-      if (!here || !canvas.current) return;
-      try {
-        stop = engine.start(canvas.current);
+    const type = Promise.race([font, new Promise((r) => setTimeout(r, 2500))]);
+    Promise.all([loadAssets(), type])
+      .then(([assets]) => {
+        if (!here || !canvas.current) return;
+        stop = engine.start(canvas.current, assets);
         showTitle();
-      } catch (e) {
+      })
+      .catch((e) => {
+        if (!here) return;
         console.error(e);
         setScreen("broken");
-      }
-    });
+      });
     return () => {
       here = false;
       stop();

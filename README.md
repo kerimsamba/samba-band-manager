@@ -28,20 +28,22 @@ npm run dev
 
 | Command              | What it does                                                            |
 | -------------------- | ----------------------------------------------------------------------- |
-| `npm test`           | Rules, saves, loop fitting and beat timing                              |
+| `npm test`           | Rules, saves, loop fitting, beat timing, camera rules and model files   |
 | `npm run test:e2e`   | Plays whole seasons in Chrome, at desktop and phone size                |
 | `npm run balance`    | Simulates seasons for six kinds of player and prints how they get on    |
 | `npm run loops`      | Writes the stand-in loops as WAV files, to `test-results/loops`         |
 | `npm run standalone` | Packs everything into `Samba Band Manager.html`, which opens on its own |
+| `npm run art`        | Rebuilds the 3D models from `art` (needs Blender 5)                     |
 
-Add `?speed=8` to the dev server's address to run gigs silently at eight times normal speed.
+Add `?speed=8` to the dev server's address to run gigs silently at eight times normal speed. `?quality=high` or `?quality=low` picks the computer or phone version of the graphics, whichever device you're on.
 
 ### Where things are
 
 - `src/game`: the rules. No clock, no sound, no graphics; the same seed and choices always give the same season.
 - `src/audio`: the audio clock, loop loading and the stand-in synthesiser.
 - `src/session.ts`: runs a gig, keeping rules, music and calls on the same downbeat.
-- `src/world`: the 3D street, band, crowd and hall, drawn with three.js. `paint.ts` is how the colour spreads.
+- `src/world`: the 3D street, band, crowd and hall, drawn with three.js. `paint.ts` is how the colour spreads, `director.ts` decides when the camera cuts and to what, `framing.ts` keeps the whole band in shot, and `film.ts` adds focus, glow and grain on computers.
+- `art`: Python that models the band, crowd and city in Blender. `npm run art` turns it into `src/models`; add names to rebuild only some, such as `npm run art -- cast:a city:b`. Everything comes in two weights, the lighter one for phones and distance.
 - `src/ui`: everything flat on top of it.
 - `src/photos`: pictures for the gig cards, made with an image generator. They show no real people or events.
 

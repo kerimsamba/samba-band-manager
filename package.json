@@ -10,6 +10,7 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
     "balance": "node --import tsx scripts/balance.ts",
+    "art": "art/build.sh",
     "loops": "node --import tsx scripts/render-loops.ts",
     "standalone": "npm run build && node scripts/standalone.mjs",
     "format": "prettier --write src tests scripts *.ts index.html README.md",

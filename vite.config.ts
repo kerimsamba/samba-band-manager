@@ -11,6 +11,7 @@ if (process.env.VERCEL && existsSync(local) && readdirSync(local).some((f) => !f
 }
 
 export default defineConfig({
+  assetsInclude: ["**/*.pack"],
   plugins: [
     react(),
     {

@@ -1,6 +1,7 @@
 /** Owns the long-lived parts: one audio clock, one stage, one animation loop. */
 import { Music } from "./audio/music";
 import type { GigSession } from "./session";
+import type { Assets } from "./world/assets";
 import { Stage } from "./world/stage";
 
 const params = new URLSearchParams(location.search);
@@ -18,8 +19,8 @@ export class Engine {
   private last = 0;
   private handle = 0;
 
-  start(canvas: HTMLCanvasElement) {
-    this.stage = new Stage(canvas, this.music, params.get("quality") ?? undefined);
+  start(canvas: HTMLCanvasElement, assets: Assets) {
+    this.stage = new Stage(canvas, this.music, assets);
     const loop = (t: number) => {
       this.handle = requestAnimationFrame(loop);
       const dt = this.last ? (t - this.last) / 1000 : 0;

@@ -39,7 +39,7 @@ export function GigHud({ session, seen, onSeen, onPause, watch }: Props) {
         const name = plural ? `${plural[0].toUpperCase()}${plural.slice(1)}!` : CALLS[m.call].name;
         const place = TERRAIN[terrainAt(session.live, phrase)].name;
         // A break lands as the next call starts. The landing is the news, so it keeps the headline.
-        if (performance.now() < landed + 1200) setBanner((b) => b && { ...b, small: `${name}, ${place.toLowerCase()}` });
+        if (performance.now() < landed + 1200) setBanner((b) => b && { ...b, small: `${name.replace("!", "")}, ${place.toLowerCase()}` });
         else say(name, place);
       }
       if (m.kind === "landing") {
@@ -52,6 +52,17 @@ export function GigHud({ session, seen, onSeen, onPause, watch }: Props) {
       if (m.kind === "finish") say("What a street!");
     });
   }, [watch, session, onSeen]);
+
+  // The opening shot gives way as soon as anyone touches anything.
+  useEffect(() => {
+    const hurry = () => engine.stage?.hurry();
+    addEventListener("pointerdown", hurry);
+    addEventListener("keydown", hurry);
+    return () => {
+      removeEventListener("pointerdown", hurry);
+      removeEventListener("keydown", hurry);
+    };
+  }, []);
 
   /** Markers stay below the top bar, where they can be tapped. */
   const roof = useCallback(() => top.current?.getBoundingClientRect().bottom ?? 0, []);
@@ -126,6 +137,12 @@ export function GigHud({ session, seen, onSeen, onPause, watch }: Props) {
         </button>
       </header>
 
+      {stage === "ready" && (
+        <p className="opening" aria-hidden="true">
+          <strong>{live.gig.name}</strong>
+          <span>{live.gig.when}</span>
+        </p>
+      )}
       {banner && !session.hushed && (
         <p key={banner.id} className={`banner${banner.bad ? " bad" : ""}`} role="status">
           <strong>{banner.text}</strong>

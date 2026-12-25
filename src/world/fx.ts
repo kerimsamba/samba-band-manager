@@ -154,7 +154,7 @@ export class Fireworks {
         vertexShader:
           "attribute vec3 color; attribute float life; varying vec4 vC; void main(){ vC = vec4(color * 1.6, clamp(life, 0., 1.)); vec4 p = modelViewMatrix * vec4(position, 1.); gl_PointSize = life > 0. ? 260. / -p.z : 0.; gl_Position = projectionMatrix * p; }",
         fragmentShader:
-          "varying vec4 vC; void main(){ float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(vC.rgb, vC.a * smoothstep(.5, .1, d)); }",
+          "varying vec4 vC; void main(){ float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(vC.rgb, vC.a * (1. - smoothstep(.1, .5, d))); }",
       }),
     );
     this.mesh.frustumCulled = false;

@@ -13,6 +13,7 @@ const TYPES = {
   ".ogg": "audio/ogg",
   ".wav": "audio/wav",
   ".flac": "audio/flac",
+  ".pack": "application/octet-stream",
 };
 const read = (path) => readFileSync(`dist${path}`, "utf8");
 const embed = (path) => {
@@ -20,7 +21,7 @@ const embed = (path) => {
   if (!type) throw new Error(`Don't know how to embed ${path}`);
   return `data:${type};base64,${readFileSync(`dist${decodeURI(path)}`).toString("base64")}`;
 };
-const ASSET = /\/assets\/[^"'`()\s]+\.(?:woff2|webp|mp3|m4a|aac|ogg|wav|flac)/g;
+const ASSET = /\/assets\/[^"'`()\s]+\.(?:woff2|webp|mp3|m4a|aac|ogg|wav|flac|pack)/g;
 
 const html = read("/index.html")
   .replace("/favicon.svg", () => embed("/favicon.svg"))

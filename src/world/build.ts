@@ -80,6 +80,19 @@ export class Builder {
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: Tint, glow = 0) {
     this.add("box", [x, y, z], [w, h, d], color, glow);
   }
+  /** A triangle hanging from two points on a string. Its tip is the loose end. */
+  flag(a: [number, number, number], c: [number, number, number], drop: number, color: Tint) {
+    tint.set(color);
+    const tip = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2 - drop, (a[2] + c[2]) / 2];
+    n.set(c[2] - a[2], 0, a[0] - c[0]).normalize();
+    if (n.z < 0) n.negate();
+    for (const v of [a, tip, c]) {
+      this.position.push(v[0], v[1], v[2]);
+      this.normal.push(n.x, n.y, n.z);
+      this.color.push(tint.r, tint.g, tint.b);
+      this.glow.push(0.2);
+    }
+  }
   build(): BufferGeometry {
     const g = new BufferGeometry();
     g.setAttribute("position", new Float32BufferAttribute(this.position, 3));
