@@ -111,6 +111,11 @@ test("leaving straight after the last beat keeps the result", async ({ page }) =
     });
   });
   await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  // Look straight away: the result screen replaces this menu a moment later.
+  const offered = await page.getByRole("dialog").getByRole("button").allTextContents();
+  expect(offered).toContain("Back to the street");
+  expect(offered).not.toContain("Start this gig again");
   await page.getByRole("button", { name: "Leave for the title screen" }).click();
   await expect(page.getByRole("button", { name: "Carry on at gig 2" })).toBeVisible();
   await page.getByRole("button", { name: "Carry on at gig 2" }).click();

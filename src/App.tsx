@@ -234,6 +234,7 @@ export function App() {
       {dialog === "pause" && (
         <Pause
           inGig={inGig}
+          gigOver={run?.phase !== "street"}
           autoWhistle={settings.autoWhistle}
           onAutoWhistle={(autoWhistle) => {
             change({ autoWhistle });
@@ -243,7 +244,7 @@ export function App() {
           onDesk={openDesk}
           onRestart={() => {
             setDialog(null);
-            void engine.resume().then(() => run && (run.phase === "street" ? startGig(run) : enter(run)));
+            void engine.resume().then(() => run?.phase === "street" && startGig(run));
           }}
           onQuit={() => {
             setDialog(null);

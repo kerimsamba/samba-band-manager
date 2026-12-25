@@ -4,6 +4,8 @@ import { Dialog } from "./bits";
 
 interface Props {
   inGig: boolean;
+  /** The last beat has been played and the result is saved. */
+  gigOver: boolean;
   autoWhistle: boolean;
   onAutoWhistle: (on: boolean) => void;
   onClose: () => void;
@@ -11,7 +13,7 @@ interface Props {
   onDesk: () => void;
   onQuit: () => void;
 }
-export function Pause({ inGig, autoWhistle, onAutoWhistle, onClose, onRestart, onDesk, onQuit }: Props) {
+export function Pause({ inGig, gigOver, autoWhistle, onAutoWhistle, onClose, onRestart, onDesk, onQuit }: Props) {
   const [muted, setMuted] = useState(engine.music.muted);
   return (
     <Dialog title={inGig ? "Paused" : "Settings"} onClose={onClose}>
@@ -41,9 +43,11 @@ export function Pause({ inGig, autoWhistle, onAutoWhistle, onClose, onRestart, o
           {inGig ? "Back to the street" : "Done"}
         </button>
         {inGig ? (
-          <button className="quiet" onClick={onRestart}>
-            Start this gig again
-          </button>
+          !gigOver && (
+            <button className="quiet" onClick={onRestart}>
+              Start this gig again
+            </button>
+          )
         ) : (
           <button className="quiet" onClick={onDesk}>
             Music desk
@@ -53,7 +57,7 @@ export function Pause({ inGig, autoWhistle, onAutoWhistle, onClose, onRestart, o
           Leave for the title screen
         </button>
       </div>
-      {inGig && <p className="help">Your season is saved up to the start of this gig.</p>}
+      {inGig && <p className="help">{gigOver ? "This gig is saved." : "Your season is saved up to the start of this gig."}</p>}
     </Dialog>
   );
 }
